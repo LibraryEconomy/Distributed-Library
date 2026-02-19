@@ -1,1 +1,23 @@
+{% extends "base_generic.html" %}
+
+{% block content %}
+  <h1>Inventory</h1>
+  {% if item_list %}
+    <ul>
+      {% for item in item_list %}
+      <li>
+        <a href="{{ item.get_absolute_url }}">{{ item.name }}</a> ({{ item.item_type }}),
+        {% if item.get_availability_status == item.Statuses.AVAILABLE %}
+          Available
+        {% else %}
+          Unavailable
+        {% endif %}
+        {{ item.get_loan_date_ranges }}
+      </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p>There are no items in the library.</p>
+  {% endif %}
+{% endblock %}
 
