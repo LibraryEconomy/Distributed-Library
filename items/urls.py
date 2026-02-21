@@ -4,7 +4,8 @@ from . import views
 
 app_name = 'Items'
 urlpatterns = [
-    path('', views.ItemListView.as_view(), name='list'),
+    path('', views.ItemIndexView.as_view(), name='index'),
+    path('inventory/', views.ItemListView.as_view(), name='inventory'),
     path('<int:pk>/', views.ItemDetailView.as_view(), name='detail'),
     path('<int:pk>/create/', views.ItemCreateView.as_view(), name='create'),
     path('<int:pk>/update/', views.ItemUpdateView.as_view(), name='update'),

@@ -1,0 +1,8 @@
+{% extends "base_generic.html" %}
+
+{% block content %}
+  <h1>Welcome to the Distributed Library<br></h1>
+  {% include "items/_item_search.html" %}
+  <p>Not sure what you're looking for?</p><br>
+  <a href="{% url "items:inventory" %}">See Inventory</a>
+{% endblock %}
