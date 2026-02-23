@@ -5,7 +5,7 @@ from .models import Item
 
 
 class ItemIndexView(TemplateView):
-    template_name = "items/index.html"
+    template_name = 'items/index.html'
 
 
 class ItemListView(ListView):
@@ -16,14 +16,31 @@ class ItemListView(ListView):
 
         q = self.request.GET.get('q')
         if q:
-            # Return a filtered Item queryset
             return queryset.filter(name__icontains=q)
-        # Return the base Item queryset if there is no search
         return queryset
 
 
 class ItemDetailView(DetailView):
     model = Item
+
+
+class ItemLoansView(DetailView):
+    """
+    This will be to view all loans on a given item
+    Maybe we'll need one for active vs inactive loans? Or that can just be in the request.
+    """
+    model = Item
+    template_name = 'items/item_loans.html'
+
+    # Learn how the URLs and namespaces and everything like that works.
+    # Learn how this shit works.
+    def get_context_data(self, **kwargs):
+        context = super(ItemLoansView, self).get_context_data(**kwargs)
+
+        loans = self.object.loans.not_completed()
+
+        context['loans'] = loans
+        return context
 
 
 class ItemCreateView(LoginRequiredMixin, CreateView):
