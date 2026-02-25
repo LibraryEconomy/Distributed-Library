@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 
 # from items.models import Item
@@ -41,13 +42,13 @@ class Loan(models.Model):
     )
 
     from_member = models.ForeignKey(
-        User,
+        settings.AUTH_USER_MODEL,
         related_name='loans_as_lender',
         on_delete=models.CASCADE
     )
 
     to_member = models.ForeignKey(
-        User,
+        settings.AUTH_USER_MODEL,
         related_name='loans_as_borrower',
         on_delete=models.CASCADE
     )

@@ -58,8 +58,8 @@ ROOT_URLCONF = 'distributed_library.urls'
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [BASE_DIR / "distributed_library/templates"],
-        'APP_DIRS': False,
+        'DIRS': [BASE_DIR / 'distributed_library/templates'],
+        'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
                 'django.template.context_processors.debug',
@@ -109,6 +109,9 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 AUTH_USER_MODEL = 'users.User'
+
+LOGIN_REDIRECT_URL = "items:index"
+LOGOUT_REDIRECT_URL = "items:index"
 
 
 # Internationalization

@@ -3,6 +3,7 @@ Add docstring here.
 """
 from datetime import date
 
+from django.conf import settings
 from django.db import models
 from django.urls import reverse
 
@@ -71,13 +72,13 @@ class Item(models.Model):
         on_delete=models.PROTECT
     )
     current_holder = models.ForeignKey(
-        User,
+        settings.AUTH_USER_MODEL,
         default=1,
         related_name='held_items',
         on_delete=models.SET_DEFAULT
     )
     bottomliner = models.ForeignKey(
-        User,
+        settings.AUTH_USER_MODEL,
         default=1,
         related_name='bottomline_items',
         on_delete=models.SET_DEFAULT
