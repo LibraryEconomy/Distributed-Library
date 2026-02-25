@@ -35,6 +35,7 @@ INSTALLED_APPS = [
     'items.apps.ItemsConfig',
     'users.apps.UsersConfig',
     'loans.apps.LoansConfig',
+    'accounts.apps.AccountsConfig',
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',

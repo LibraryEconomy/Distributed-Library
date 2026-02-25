@@ -19,6 +19,7 @@ from django.urls import include, path
 urlpatterns = [
     path('items/', include('items.urls', namespace='items')),
     path('loans/', include('loans.urls', namespace='loans')),
+    path("accounts/", include('accounts.urls', namespace='accounts')),
     path('accounts/', include('django.contrib.auth.urls')),
     path('admin/', admin.site.urls),
 ]
