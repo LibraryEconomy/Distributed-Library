@@ -1,5 +1,6 @@
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.shortcuts import get_object_or_404
+from django.urls import reverse
 from django.views.generic import ListView, DetailView, CreateView, UpdateView, TemplateView
 
 from .models import Loan
@@ -19,7 +20,6 @@ class LoanCreateView(LoginRequiredMixin, CreateView):
     """
     model = Loan
     fields = ['start_date', 'end_date']
-    success_url = '/items/inventory'
 
     def dispatch(self, request, *args, **kwargs):
         """
@@ -41,6 +41,9 @@ class LoanCreateView(LoginRequiredMixin, CreateView):
         # Send the emails here as well
 
         return super().form_valid(form)
+
+    def get_success_url(self):
+        return reverse('items:detail', kwargs={'pk': self.item.id})
 
 
 class LoanUpdateView(LoginRequiredMixin, UpdateView):

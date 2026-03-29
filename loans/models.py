@@ -1,7 +1,6 @@
 from django.conf import settings
 from django.db import models
 
-# from items.models import Item
 from users.models import User
 
 
