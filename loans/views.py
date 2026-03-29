@@ -1,7 +1,9 @@
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.shortcuts import get_object_or_404
 from django.views.generic import ListView, DetailView, CreateView, UpdateView, TemplateView
 
 from .models import Loan
+from items.models import Item
 
 
 class LoanDetailView(DetailView):
@@ -11,8 +13,34 @@ class LoanDetailView(DetailView):
 class LoanCreateView(LoginRequiredMixin, CreateView):
     """
     This will almost certainly require some more complex logic.
+
+    Will have to be modified to allow the item holder to approve or deny.
+    Will also need to start an email conversation between the two.
     """
     model = Loan
+    fields = ['start_date', 'end_date']
+    success_url = '/items/inventory'
+
+    def dispatch(self, request, *args, **kwargs):
+        """
+        Make sure the Item instance exists.
+        """
+        self.item = get_object_or_404(Item, pk=kwargs['item_id'])
+        self.user = request.user
+        return super().dispatch(request, *args, **kwargs)
+
+    def form_valid(self, form):
+        """
+        Overridden to add the item relation to the Loan instance.
+        """
+
+        form.instance.item = self.item
+        form.instance.from_member = self.item.current_holder
+        form.instance.to_member = self.user
+
+        # Send the emails here as well
+
+        return super().form_valid(form)
 
 
 class LoanUpdateView(LoginRequiredMixin, UpdateView):

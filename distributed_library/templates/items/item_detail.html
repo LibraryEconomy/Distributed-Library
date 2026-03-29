@@ -9,6 +9,8 @@
         <p><strong>Status:</strong>{{ item.status }}</p>
       </li>
   </ul>
+  <br>
+  <p><a href="{% url 'loans:create' item_id=item.id %}">Request to loan this item</a></p>
 
 {% endblock %}
 
