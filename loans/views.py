@@ -1,3 +1,4 @@
+from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
@@ -37,6 +38,8 @@ class LoanCreateView(LoginRequiredMixin, CreateView):
         form.instance.item = self.item
         form.instance.from_member = self.item.current_holder
         form.instance.to_member = self.user
+
+        messages.success(self.request, f'Loan successfully requested for {self.item.name}.')
 
         # Send the emails here as well
 

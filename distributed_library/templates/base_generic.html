@@ -6,6 +6,17 @@
     {% endblock %}
   </head>
   <body>
+    {% block messages %}
+      <!-- Display any messages if there are any. Override this block if different behavior is necessary. -->
+      {% if messages %}
+      <ul class="messages">
+        {% for message in messages %}
+          <li  {% if message.tags %} class="{{ message.tags }}" {% endif %}>{{ message }}</li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+    {% endblock %}
+
     {% block sidebar %}
       <!-- insert default navigation text for every page -->
     {% endblock %}
