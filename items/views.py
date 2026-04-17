@@ -23,6 +23,18 @@ class ItemListView(ListView):
 class ItemDetailView(DetailView):
     model = Item
 
+    def get_context_data(self, **kwargs):
+        context = super(ItemDetailView, self).get_context_data(**kwargs)
+
+        loans = self.object.loans.not_completed()
+        loan_dates = []
+
+        for loan in loans:
+            loan_dates.append((loan.start_date, loan.end_date))
+
+        context['loan_dates'] = loan_dates
+        return context
+
 
 class ItemLoansView(DetailView):
     """
@@ -32,8 +44,6 @@ class ItemLoansView(DetailView):
     model = Item
     template_name = 'items/item_loans.html'
 
-    # Learn how the URLs and namespaces and everything like that works.
-    # Learn how this shit works.
     def get_context_data(self, **kwargs):
         context = super(ItemLoansView, self).get_context_data(**kwargs)
 
