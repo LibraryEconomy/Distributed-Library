@@ -1,0 +1,56 @@
+[project]
+name = "distributed-library"
+version = "0.1.0"
+description = "Software for Library Economy NYC's Distributed Library: a neighborhood library of things, held in common and kept in members' homes rather than a building."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = "CC0-1.0"
+
+# Runtime dependencies only. Anything that is a tool rather than a thing the
+# site needs to boot belongs in [project.optional-dependencies].dev below.
+dependencies = [
+    "Django>=6.0,<6.1",
+    "psycopg[binary]>=3.2,<4.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "invoke>=2.2,<3.0",
+    "pytest>=8.3,<9.0",
+    "pytest-django>=4.10,<5.0",
+    "pytest-cov>=6.0,<7.0",
+    "ruff>=0.14,<0.15",
+]
+
+# This repo is a Django project, not a library to be pip-installed. Telling uv
+# that keeps `uv sync` from trying to build and install the project itself.
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "distributed_library.settings"
+pythonpath = ["."]
+testpaths = ["accounts", "items", "loans", "users"]
+python_files = ["test_*.py"]
+addopts = "-ra --strict-markers --tb=short"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["*/migrations/*"]
+
+[tool.ruff.lint]
+# DTZ is the rule set that catches date.today() / datetime.now() on a
+# timezone-aware project. With USE_TZ=True a naive "today" rolls over at the
+# wrong hour for the library's own members, which makes "is it available
+# today?" wrong every evening.
+select = ["E", "F", "W", "I", "B", "UP", "C4", "S", "DTZ", "SIM", "RUF", "DJ"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["accounts", "distributed_library", "items", "loans", "users"]
+
+[tool.ruff.lint.per-file-ignores]
+# settings.py holds a throwaway dev SECRET_KEY until the settings split moves
+# secrets into the environment; these two rules flag it as a hardcoded secret.
+"distributed_library/settings.py" = ["S105", "S106"]
+"*/tests/*" = ["S101"]
