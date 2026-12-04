@@ -24,7 +24,7 @@ class ItemDetailView(DetailView):
     model = Item
 
     def get_context_data(self, **kwargs):
-        context = super(ItemDetailView, self).get_context_data(**kwargs)
+        context = super().get_context_data(**kwargs)
 
         loans = self.object.loans.not_completed()
         loan_dates = []
@@ -45,7 +45,7 @@ class ItemLoansView(DetailView):
     template_name = 'items/item_loans.html'
 
     def get_context_data(self, **kwargs):
-        context = super(ItemLoansView, self).get_context_data(**kwargs)
+        context = super().get_context_data(**kwargs)
 
         loans = self.object.loans.not_completed()
 
