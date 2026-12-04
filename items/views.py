@@ -1,11 +1,11 @@
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.views.generic import ListView, DetailView, CreateView, UpdateView, TemplateView
+from django.views.generic import CreateView, DetailView, ListView, TemplateView, UpdateView
 
 from .models import Item
 
 
 class ItemIndexView(TemplateView):
-    template_name = 'items/index.html'
+    template_name = "items/index.html"
 
 
 class ItemListView(ListView):
@@ -14,7 +14,7 @@ class ItemListView(ListView):
     def get_queryset(self):
         queryset = super().get_queryset()
 
-        q = self.request.GET.get('q')
+        q = self.request.GET.get("q")
         if q:
             return queryset.filter(name__icontains=q)
         return queryset
@@ -32,7 +32,7 @@ class ItemDetailView(DetailView):
         for loan in loans:
             loan_dates.append((loan.start_date, loan.end_date))
 
-        context['loan_dates'] = loan_dates
+        context["loan_dates"] = loan_dates
         return context
 
 
@@ -41,15 +41,16 @@ class ItemLoansView(DetailView):
     This will be to view all loans on a given item
     Maybe we'll need one for active vs inactive loans? Or that can just be in the request.
     """
+
     model = Item
-    template_name = 'items/item_loans.html'
+    template_name = "items/item_loans.html"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
 
         loans = self.object.loans.not_completed()
 
-        context['loans'] = loans
+        context["loans"] = loans
         return context
 
 

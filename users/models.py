@@ -20,6 +20,7 @@ class User(AbstractUser):
         """
         Eventually will contain more values based off of policy decisions.
         """
+
         TRIAL = "TRIAL", "Trial"
         UNRESTRICTED = "UNRESTRICTED", "Unrestricted"
 
@@ -27,21 +28,14 @@ class User(AbstractUser):
         """
         Eventually will contain more values as development progresses.
         """
+
         MEMBER = "MEMBER", "Member"
         LIBRARIAN = "LIBRARIAN", "Librarian"
 
     # Choice fields
     base_role = Roles.MEMBER
-    role = models.CharField(
-        max_length=50,
-        choices=Roles.choices,
-        default=Roles.MEMBER
-    )
-    current_standing = models.CharField(
-        max_length=50,
-        choices=Standings.choices,
-        default=Standings.TRIAL
-    )
+    role = models.CharField(max_length=50, choices=Roles.choices, default=Roles.MEMBER)
+    current_standing = models.CharField(max_length=50, choices=Standings.choices, default=Standings.TRIAL)
 
     def save(self, *args, **kwargs):
         # If a new user, set the user's role based off the
@@ -52,7 +46,7 @@ class User(AbstractUser):
         return super().save(*args, **kwargs)
 
     def __str__(self):
-        return f'{self.first_name} {self.last_name}, {self.email}'
+        return f"{self.first_name} {self.last_name}, {self.email}"
 
 
 class LibrarianManager(BaseUserManager):
