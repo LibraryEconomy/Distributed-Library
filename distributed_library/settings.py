@@ -11,22 +11,49 @@ https://docs.djangoproject.com/en/3.2/ref/settings/
 """
 
 import os
+import secrets
 from pathlib import Path
+
+from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Local development reads a .env file if one is present. A deployment supplies the
+# same names through its own environment, so no setting here depends on dotenv.
+load_dotenv()
 
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/3.2/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = "django-insecure-l*et4+^%*@)wacqst=r$@3(wf#9=z!540(kkg%7=w75uy%m+4="
-
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# Defaults to on, and a deployment sets DEBUG=False explicitly.
+DEBUG = os.environ.get("DEBUG", "True") == "True"
 
-ALLOWED_HOSTS = []
+
+def _development_secret_key() -> str:
+    """A throwaway key for local work, stable across restarts.
+
+    Cached in a file git ignores, so a fresh clone runs with no configuration while
+    no secret key is ever committed. Only reached when DEBUG is on.
+    """
+    cache = BASE_DIR / ".dev-secret-key"
+    if not cache.exists():
+        cache.write_text(secrets.token_urlsafe(50))
+    return cache.read_text().strip()
+
+
+# SECURITY WARNING: keep the secret key used in production secret!
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")
+if not SECRET_KEY:
+    if DEBUG:
+        SECRET_KEY = _development_secret_key()
+    else:
+        raise ImproperlyConfigured("DJANGO_SECRET_KEY must be set when DEBUG is False")
+
+ALLOWED_HOSTS = [host for host in os.environ.get("ALLOWED_HOSTS", "").split(",") if host]
 
 
 # Application definition
@@ -81,11 +108,11 @@ WSGI_APPLICATION = "distributed_library.wsgi.application"
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
-        "NAME": "distributed_library",
-        "USER": os.environ.get("DISTRIBUTED_LIBRARY_DB_USER"),
-        "PASSWORD": os.environ.get("DISTRIBUTED_LIBRARY_DB_PASSWORD"),
-        "HOST": "127.0.0.1",
-        "PORT": "5432",
+        "NAME": os.environ.get("DISTRIBUTED_LIBRARY_DB_NAME", "distributed_library"),
+        "USER": os.environ.get("DISTRIBUTED_LIBRARY_DB_USER", "distributed_library"),
+        "PASSWORD": os.environ.get("DISTRIBUTED_LIBRARY_DB_PASSWORD", ""),
+        "HOST": os.environ.get("DISTRIBUTED_LIBRARY_DB_HOST", "127.0.0.1"),
+        "PORT": os.environ.get("DISTRIBUTED_LIBRARY_DB_PORT", "5432"),
         "ATOMIC_REQUESTS": True,
     }
 }
@@ -138,3 +165,9 @@ STATIC_URL = "/static/"
 # https://docs.djangoproject.com/en/3.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+
+# Email
+# Nothing sends mail yet. This is here so the environment contract exists before
+# the feature does, since this is the setting most likely to differ per deployment.
+EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND") or "django.core.mail.backends.smtp.EmailBackend"

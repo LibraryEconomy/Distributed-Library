@@ -11,6 +11,8 @@ license = "CC0-1.0"
 dependencies = [
     "Django>=6.0,<6.1",
     "psycopg[binary]>=3.2,<4.0",
+    # settings.py calls load_dotenv(); inert in a deployment using real env vars.
+    "python-dotenv>=1.0,<2.0",
 ]
 
 [project.optional-dependencies]
@@ -50,7 +52,4 @@ select = ["E", "F", "W", "I", "B", "UP", "C4", "S", "DTZ", "SIM", "RUF", "DJ"]
 known-first-party = ["accounts", "distributed_library", "items", "loans", "users"]
 
 [tool.ruff.lint.per-file-ignores]
-# settings.py holds a throwaway dev SECRET_KEY until the settings split moves
-# secrets into the environment; these two rules flag it as a hardcoded secret.
-"distributed_library/settings.py" = ["S105", "S106"]
 "*/tests/*" = ["S101"]

@@ -170,5 +170,7 @@ test-results/
 # Real env files hold secrets; an example file documents which ones exist.
 .env
 .env.local
+# Throwaway key generated for local work when DJANGO_SECRET_KEY is unset.
+.dev-secret-key
 # collectstatic output
 /staticfiles/
