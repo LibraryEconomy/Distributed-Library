@@ -1,0 +1,48 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  read-all
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    # The database name, role and password are the defaults in settings.py and
+    # compose.yaml. Naming them here rather than relying on the defaults lets the
+    # service below read the same strings, so the two sides cannot drift.
+    env:
+      DISTRIBUTED_LIBRARY_DB_NAME: distributed_library
+      DISTRIBUTED_LIBRARY_DB_USER: distributed_library
+      DISTRIBUTED_LIBRARY_DB_PASSWORD: distributed_library
+    services:
+      postgres:
+        # The same tag as compose.yaml, so nothing is tested on a version nobody runs locally.
+        image: postgres:16
+        env:
+          POSTGRES_DB: ${{ env.DISTRIBUTED_LIBRARY_DB_NAME }}
+          POSTGRES_USER: ${{ env.DISTRIBUTED_LIBRARY_DB_USER }}
+          POSTGRES_PASSWORD: ${{ env.DISTRIBUTED_LIBRARY_DB_PASSWORD }}
+        ports:
+          # Published to loopback only. settings.py connects to 127.0.0.1:5432 by default,
+          # which is what the mapping below answers.
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Install dependencies
+        # --locked fails instead of quietly resolving a dependency set nobody reviewed.
+        # uv supplies the interpreter itself, from pyproject.toml's requires-python.
+        run: uv sync --locked --all-extras
+      - name: Django system checks
+        run: uv run invoke check
+      - name: Test suite
+        run: uv run invoke test
