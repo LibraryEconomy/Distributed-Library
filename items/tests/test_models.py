@@ -1,12 +1,16 @@
 """Tests for items.models.
 
-These use SimpleTestCase, which forbids database access, so they can run before
-there is a database to talk to. Anything needing rows goes in a TestCase.
+Most of these use SimpleTestCase, which forbids database access, so they can run
+before there is a database to talk to. Anything needing rows goes in a TestCase.
 """
 
-from django.test import SimpleTestCase
+from datetime import UTC, date, datetime
+from unittest import mock
+
+from django.test import SimpleTestCase, TestCase, override_settings
 
 from items.models import Item, ItemType
+from loans.models import Loan
 from users.models import User
 
 SAM = User(first_name="Sam", last_name="Agnew", email="sam@example.com")
@@ -92,3 +96,69 @@ class ItemTests(SimpleTestCase):
         item = Item(name="Wheelchair", item_type=ItemType(name="Wheelchair", category="medi"))
         assert item.current_holder_id == 1
         assert item.bottomliner_id == 1
+
+
+@override_settings(TIME_ZONE="America/New_York")
+class AvailabilityTests(TestCase):
+    """get_availability_status() across the day boundary.
+
+    The instant is frozen at 2026-12-05 03:48 UTC, which is 2026-12-04 22:48 in
+    New York -- the four hours a day when the two calendars disagree, and the
+    window in which availability used to be wrong every evening. TIME_ZONE is
+    pinned rather than inherited so the test means the same thing in Dublin.
+    """
+
+    MOMENT_UTC = datetime(2026, 12, 5, 3, 48, tzinfo=UTC)
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.holder = User.objects.create(
+            username="april", first_name="April", last_name="O'Neil", email="april@example.com"
+        )
+        cls.requester = User.objects.create(
+            username="casey", first_name="Casey", last_name="Jones", email="casey@example.com"
+        )
+        cls.item_type = ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
+
+    def setUp(self):
+        self.enterContext(mock.patch("django.utils.timezone.now", return_value=self.MOMENT_UTC))
+
+    def item_requested_between(self, start, end):
+        item = Item.objects.create(
+            name="DeWalt cordless drill",
+            item_type=self.item_type,
+            current_holder=self.holder,
+            bottomliner=self.holder,
+        )
+        Loan.objects.create(
+            item=item,
+            from_member=self.holder,
+            to_member=self.requester,
+            start_date=start,
+            end_date=end,
+        )
+        return item
+
+    def test_still_unavailable_until_midnight_in_new_york(self):
+        """Requested for the 4th. It is the 4th here, so somebody has it."""
+        item = self.item_requested_between(date(2026, 12, 4), date(2026, 12, 4))
+        assert item.get_availability_status() == Item.Statuses.UNAVAILABLE
+
+    def test_the_utc_date_is_not_the_librarys_today(self):
+        """Requested for the 5th, which has not started here yet.
+
+        This is the regression pin. Reading the clock as UTC would put the
+        library on the 5th and report the item unavailable.
+        """
+        item = self.item_requested_between(date(2026, 12, 5), date(2026, 12, 5))
+        assert item.get_availability_status() == Item.Statuses.AVAILABLE
+
+    def test_no_loans_means_available(self):
+        """The seam between the two above: with no rows, neither date matters."""
+        item = Item.objects.create(
+            name="Digital level",
+            item_type=ItemType.objects.create(name="Level", category=ItemType.Categories.TOOLS),
+            current_holder=self.holder,
+            bottomliner=self.holder,
+        )
+        assert item.get_availability_status() == Item.Statuses.AVAILABLE

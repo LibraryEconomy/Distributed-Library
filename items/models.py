@@ -2,11 +2,10 @@
 Add docstring here.
 """
 
-from datetime import date
-
 from django.conf import settings
 from django.db import models
 from django.urls import reverse
+from django.utils import timezone
 
 
 class ItemType(models.Model):
@@ -88,12 +87,10 @@ class Item(models.Model):
             start_date = loan.start_date
             end_date = loan.end_date
 
-            # TODO: use django.utils.timezone.localdate() rather than date.today().
-            # The project runs USE_TZ=True with TIME_ZONE="UTC", so "today"
-            # here rolls over at 7-8pm New York time, which makes availability
-            # wrong every evening for a library that is in New York. The fix
-            # should come with a test that pins behavior across the day boundary.
-            if start_date <= date.today() <= end_date:  # noqa: DTZ011
+            # localdate() rather than date.today(): "today" has to mean today in
+            # the library's own zone, and date.today() only tracks that as a side
+            # effect of django.setup() rewriting the process time zone.
+            if start_date <= timezone.localdate() <= end_date:
                 return self.Statuses.UNAVAILABLE
 
         return self.Statuses.AVAILABLE
