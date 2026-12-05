@@ -1,1 +1,87 @@
-# DistributedLibrary
+# Distributed Library
+
+Software for a neighborhood [library of things](https://libraryeconomy.nyc) whose items are held in common
+by members and kept in members' homes rather than in a centralized location. Members browse the collection,
+ask to borrow something, and arrange the handoff with whoever is holding it. Nothing is stored in one place;
+the library is the network.
+
+**Status: pre-1.0 prototype.** It is not actively in use yet, and many bare minimum features still need implementation.
+
+## Requirements
+
+- **Python 3.12**: `pyproject.toml` pins `>=3.12,<3.13`.
+- **[uv](https://docs.astral.sh/uv/)** for dependencies and the virtualenv.
+- **Docker**, or any other way to run Postgres 16.
+
+## Quickstart
+
+```bash
+git clone https://github.com/LibraryEconomy/Distributed-Library.git
+cd Distributed-Library
+
+cp .env.example .env          # defaults work as-is; edit only if you need to
+
+uv sync --all-extras          # installs Python 3.12 deps + the dev tools
+docker compose up -d          # Postgres 16 on 127.0.0.1:5432
+uv run invoke migrate
+uv run invoke superuser       # you will be prompted for a username and password
+uv run invoke runserver
+```
+
+Then open **<http://127.0.0.1:8000/items/inventory/>**.
+
+There is no page at `/` yet, and `/items/` is a placeholder that lists nothing. `/items/inventory/` is the
+catalog; add `?q=chair` to search it. `/admin/` is the admin site, which the superuser you just created can
+sign into.
+
+The collection starts empty. Create an `ItemType` and an `Item` in the admin, then reload the catalog.
+
+## The tasks
+
+Everything runs through `uv run invoke <task>`, which also installs the dev dependencies:
+
+| Task | Does |
+|---|---|
+| `lint` | `ruff check` plus `ruff format --check`, no files touched |
+| `format` | applies ruff formatting and safe fixes |
+| `test` | the whole suite. **Needs a running Postgres** — it creates and drops a `test_distributed_library` database |
+| `check` | Django system checks |
+| `makemigrations` | for all apps. Commit the migration in the same commit as the model change |
+| `migrate` | apply migrations |
+| `superuser` | `createsuperuser`, interactive |
+| `shell` | Django shell |
+| `runserver` | the development server |
+
+`ruff format` is authoritative on whitespace and quote style. Hand-adjusted formatting gets reverted the
+next time anyone runs `invoke format`.
+
+## Configuration
+
+Settings are read from the environment, and `.env` is loaded if present. A deployment should set the same
+names in its own environment instead of a file. See `.env.example` for the full list and its defaults.
+Here are the ones that matter most:
+
+| Variable | Notes |
+|---|---|
+| `DJANGO_SECRET_KEY` | optional in development, **required when `DEBUG=False`** — the app refuses to start otherwise |
+| `DEBUG` | defaults to `True`. Set it to `False` explicitly when deploying |
+| `ALLOWED_HOSTS` | comma-separated; set it once `DEBUG=False` |
+| `TIME_ZONE` | defaults to `America/New_York`. Availability is compared against "today" in this zone, so a library in another city must set it |
+| `DISTRIBUTED_LIBRARY_DB_*` | name, user, password, host, port. The defaults match `compose.yaml` |
+| `EMAIL_BACKEND` | read but unused so far; nothing sends mail yet |
+
+## Layout
+
+```
+distributed_library/   settings, root urls, wsgi/asgi
+items/                 Item and ItemType, the catalog views
+loans/                 Loan, the request form, the loans manager
+users/                 the custom User (and a Librarian proxy)
+accounts/                public sign-up, slated to be replaced by librarian-created invites
+compose.yaml           Postgres for local development only; the app runs under runserver
+tasks.py               the invoke tasks above
+```
+
+## License
+
+CC0 1.0 — see [LICENSE](LICENSE). Public domain as far as that is possible.
