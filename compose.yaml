@@ -1,0 +1,40 @@
+# Local Postgres for development. Only the database runs here: the app itself runs
+# under `uv run invoke runserver`, so there is no web service and nothing to build.
+#
+#   docker compose up -d
+#   uv run invoke migrate
+#   uv run invoke test
+#   uv run invoke runserver
+#
+# Every name is read from the same environment variables settings.py reads, so a
+# single .env configures both sides. Compose loads .env from this directory on its
+# own, and values exported in the shell win over it.
+
+services:
+  db:
+    # Major version pinned to match the server this project is developed against.
+    # CI uses the same tag so nothing is tested on a version nobody runs locally.
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DISTRIBUTED_LIBRARY_DB_NAME:-distributed_library}
+      POSTGRES_USER: ${DISTRIBUTED_LIBRARY_DB_USER:-distributed_library}
+      # A development default, not a secret: the port below is published to
+      # 127.0.0.1 only. Set DISTRIBUTED_LIBRARY_DB_PASSWORD for anything else.
+      POSTGRES_PASSWORD: ${DISTRIBUTED_LIBRARY_DB_PASSWORD:-distributed_library}
+    ports:
+      # 127.0.0.1 rather than 0.0.0.0, so the database is not reachable from the
+      # network. Override the host side when something else already holds 5432.
+      - "127.0.0.1:${DISTRIBUTED_LIBRARY_DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DISTRIBUTED_LIBRARY_DB_USER:-distributed_library} -d ${DISTRIBUTED_LIBRARY_DB_NAME:-distributed_library}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  # Named, not a bind mount, so `docker compose down` keeps the data and
+  # `docker compose down -v` is the one deliberate way to throw it away.
+  pgdata:

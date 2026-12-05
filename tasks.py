@@ -8,6 +8,7 @@ uv run invoke makemigrations
 uv run invoke migrate
 uv run invoke superuser
 uv run invoke shell
+uv run invoke runserver
 """
 
 from invoke import task
@@ -72,3 +73,8 @@ def superuser(context):
 @task
 def shell(context):
     context.run("python manage.py shell", echo=True, pty=True)
+
+
+@task
+def runserver(context):
+    context.run("python manage.py runserver", echo=True, pty=True)

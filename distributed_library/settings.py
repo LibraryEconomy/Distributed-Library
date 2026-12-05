@@ -110,7 +110,10 @@ DATABASES = {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": os.environ.get("DISTRIBUTED_LIBRARY_DB_NAME", "distributed_library"),
         "USER": os.environ.get("DISTRIBUTED_LIBRARY_DB_USER", "distributed_library"),
-        "PASSWORD": os.environ.get("DISTRIBUTED_LIBRARY_DB_PASSWORD", ""),
+        # The password default pairs with the POSTGRES_PASSWORD default in
+        # compose.yaml, so `docker compose up` then `invoke migrate` works with no
+        # configuration. It is a development credential on loopback, nothing more.
+        "PASSWORD": os.environ.get("DISTRIBUTED_LIBRARY_DB_PASSWORD", "distributed_library"),
         "HOST": os.environ.get("DISTRIBUTED_LIBRARY_DB_HOST", "127.0.0.1"),
         "PORT": os.environ.get("DISTRIBUTED_LIBRARY_DB_PORT", "5432"),
         "ATOMIC_REQUESTS": True,
