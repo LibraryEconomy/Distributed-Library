@@ -11,10 +11,11 @@ class User(AbstractUser):
     # Docstring here
     """
 
-    # Basic fields
-    phone_number = models.CharField(max_length=20, blank=False)
-    home_address = models.TextField(blank=False)
-    cross_streets = models.TextField(blank=False)
+    # The importer dedupes on this and the invite flow will look members up by it.
+    email = models.EmailField("email address", blank=False, unique=True)
+
+    phone_number = models.CharField(max_length=20, blank=True)
+    home_address = models.TextField(blank=True)
 
     class Standings(models.TextChoices):
         """
