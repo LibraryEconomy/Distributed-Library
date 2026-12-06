@@ -29,6 +29,11 @@ class ItemType(models.Model):
     name = models.CharField(max_length=200, blank=False)
     category = models.CharField(max_length=4, choices=Categories.choices, blank=False)
 
+    class Meta:
+        ordering = ("name", "category")
+        # The collection may hold two drills with the same name; the vocabulary may not.
+        unique_together = (("name", "category"),)
+
     def __str__(self):
         return f"{self.name} ({self.category})"
 
@@ -54,8 +59,11 @@ class Item(models.Model):
     # Basic fields
     name = models.CharField(max_length=200, blank=False)
     description = models.TextField(blank=True)
+    # Librarian-facing; description is the one members read.
+    notes = models.TextField(blank=True)
     last_exchanged = models.DateTimeField(null=True, blank=True)
     needs_repair = models.BooleanField(default=False)
+    in_circulation = models.BooleanField(default=True)
     max_loan_duration = models.IntegerField(null=True, blank=True)
 
     # Relational fields
@@ -69,6 +77,9 @@ class Item(models.Model):
 
     # Choice fields
     deposit_tier = models.IntegerField(choices=DepositTiers.choices, default=DepositTiers.TIER_0, blank=False)
+
+    class Meta:
+        ordering = ("name",)
 
     def __str__(self):
         if self.bottomliner is None:
@@ -88,11 +99,10 @@ class Item(models.Model):
 
     def get_availability_status(self):
         """
-        Returns whether or not this item is available, based on its condition and
-        on whether there are currently active loans pointing to it. An item awaiting
-        repair is out of circulation.
+        Returns whether or not this item is available: it has to be physically here,
+        in working order, and not out on a loan today.
         """
-        if self.needs_repair:
+        if not self.in_circulation or self.needs_repair:
             return self.Availability.UNAVAILABLE
 
         for loan in self.loans.not_completed():

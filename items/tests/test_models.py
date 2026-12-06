@@ -7,6 +7,8 @@ before there is a database to talk to. Anything needing rows goes in a TestCase.
 from datetime import UTC, date, datetime
 from unittest import mock
 
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
 from django.test import SimpleTestCase, TestCase, override_settings
 
 from items.models import Item, ItemType
@@ -64,6 +66,17 @@ class ItemTests(SimpleTestCase):
         this stays a SimpleTestCase. The loan half lives in AvailabilityTests.
         """
         assert unsaved_item(needs_repair=True).get_availability_status() == Item.Availability.UNAVAILABLE
+
+    def test_in_circulation_is_on_by_default(self):
+        """An item is here unless somebody says it isn't, so being absent is the
+        thing that has to be typed in."""
+        assert unsaved_item().in_circulation is True
+
+    def test_an_item_that_left_the_shelf_is_not_available(self):
+        """Whoever keeps it moved away, or it is in the back of a closet. It stays in
+        the catalog -- 'we used to have one' should be answerable -- but nobody can
+        borrow it today."""
+        assert unsaved_item(in_circulation=False).get_availability_status() == Item.Availability.UNAVAILABLE
 
     def test_loan_duration_is_unlimited_until_a_librarian_says_otherwise(self):
         """max_loan_duration is currently written by nothing; policy will own it."""
@@ -183,3 +196,59 @@ class AvailabilityTests(TestCase):
             bottomliner=self.holder,
         )
         assert item.get_availability_status() == Item.Availability.AVAILABLE
+
+
+class ItemTypeUniquenessTests(TestCase):
+    """The catalog can hold two drills; the vocabulary cannot have two Drills."""
+
+    @classmethod
+    def setUpTestData(cls):
+        ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
+
+    def test_the_same_type_cannot_be_recorded_twice(self):
+        """The mistake this stops is importing the cull sheet twice: identical rows
+        that then split every later count of the collection in two.
+
+        Two layers, because the importer reaches the second one directly. save() does
+        not call full_clean(), so a form or an admin edit is caught by the model and
+        an importer calling create() only meets Postgres.
+        """
+        duplicate = ItemType(name="Drill", category=ItemType.Categories.TOOLS)
+        with self.assertRaises(ValidationError):
+            duplicate.full_clean()
+
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
+
+    def test_one_name_can_cover_two_different_things(self):
+        """One name, two objects: "Router" for woodworking and "Router" for a network
+        are different things, which is why the category is part of the key."""
+        ItemType.objects.create(name="Router", category=ItemType.Categories.TOOLS)
+        ItemType.objects.create(name="Router", category=ItemType.Categories.ELECTRONICS)
+        assert [t.category for t in ItemType.objects.filter(name="Router")] == ["elec", "tool"]
+
+
+class CatalogOrderingTests(TestCase):
+    """There is no sort control anywhere, so Meta.ordering *is* the order of the catalog."""
+
+    @classmethod
+    def setUpTestData(cls):
+        tool = ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
+        medical = ItemType.objects.create(name="Wheelchair", category=ItemType.Categories.MEDICAL)
+        # Deliberately created out of alphabetical order.
+        Item.objects.create(name="Wheelchair", item_type=medical)
+        Item.objects.create(name="Digital level", item_type=tool)
+        Item.objects.create(name="Bicycle pump", item_type=tool)
+
+    def test_items_are_listed_by_name(self):
+        assert [item.name for item in Item.objects.all()] == ["Bicycle pump", "Digital level", "Wheelchair"]
+
+    def test_types_are_listed_by_name_then_category(self):
+        """The tiebreak is what makes the uniqueness constraint livable: two types
+        sharing a name still land next to each other, in a predictable order."""
+        ItemType.objects.create(name="Drill", category=ItemType.Categories.KITCHEN)
+        assert [(t.name, t.category) for t in ItemType.objects.all()] == [
+            ("Drill", "kchn"),
+            ("Drill", "tool"),
+            ("Wheelchair", "medi"),
+        ]
