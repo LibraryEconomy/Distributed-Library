@@ -38,11 +38,10 @@ class Item(models.Model):
     Add docstring here.
     """
 
-    class Statuses(models.TextChoices):
-        AVAILABLE = "avlb", "Available for borrowing"
-        ON_LOAN = "loan", "Currently on loan"
-        RESERVED = "rsrv", "Currently reserved"
-        UNAVAILABLE = "unav", "Currently unavailable"
+    # Computed from loans and condition, never stored.
+    class Availability(models.TextChoices):
+        AVAILABLE = "available", "Available"
+        UNAVAILABLE = "unavailable", "Unavailable"
 
     # Unclear if this will be used so far.
     class DepositTiers(models.IntegerChoices):
@@ -69,7 +68,6 @@ class Item(models.Model):
     )
 
     # Choice fields
-    status = models.CharField(max_length=4, default=Statuses.AVAILABLE, choices=Statuses.choices, blank=False)
     deposit_tier = models.IntegerField(choices=DepositTiers.choices, default=DepositTiers.TIER_0, blank=False)
 
     def __str__(self):
@@ -90,9 +88,13 @@ class Item(models.Model):
 
     def get_availability_status(self):
         """
-        Returns whether or not this item is available,
-        based on whether there are currently active loans pointing to it.
+        Returns whether or not this item is available, based on its condition and
+        on whether there are currently active loans pointing to it. An item awaiting
+        repair is out of circulation.
         """
+        if self.needs_repair:
+            return self.Availability.UNAVAILABLE
+
         for loan in self.loans.not_completed():
             start_date = loan.start_date
             end_date = loan.end_date
@@ -101,9 +103,9 @@ class Item(models.Model):
             # the library's own zone, and date.today() only tracks that as a side
             # effect of django.setup() rewriting the process time zone.
             if start_date <= timezone.localdate() <= end_date:
-                return self.Statuses.UNAVAILABLE
+                return self.Availability.UNAVAILABLE
 
-        return self.Statuses.AVAILABLE
+        return self.Availability.AVAILABLE
 
     def get_loan_date_ranges(self):
         """

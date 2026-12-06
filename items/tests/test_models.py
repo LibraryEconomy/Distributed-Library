@@ -54,13 +54,16 @@ class ItemTests(SimpleTestCase):
     def test_get_absolute_url_matches_the_detail_route(self):
         assert unsaved_item().get_absolute_url() == "/items/7/"
 
-    def test_new_items_are_available_by_default(self):
-        assert unsaved_item().status == Item.Statuses.AVAILABLE
-
     def test_needs_repair_is_off_by_default(self):
-        """Nothing sets this today; it becomes meaningful once donated items get a
-        condition assessment before being shelved."""
         assert unsaved_item().needs_repair is False
+
+    def test_an_item_awaiting_repair_is_out_of_circulation(self):
+        """A librarian marks it broken and it leaves the shelf, usable or not.
+
+        Only needs_repair is read here: it short-circuits ahead of the loans query, so
+        this stays a SimpleTestCase. The loan half lives in AvailabilityTests.
+        """
+        assert unsaved_item(needs_repair=True).get_availability_status() == Item.Availability.UNAVAILABLE
 
     def test_loan_duration_is_unlimited_until_a_librarian_says_otherwise(self):
         """max_loan_duration is currently written by nothing; policy will own it."""
@@ -160,7 +163,7 @@ class AvailabilityTests(TestCase):
     def test_still_unavailable_until_midnight_in_new_york(self):
         """Requested for the 4th. It is the 4th here, so somebody has it."""
         item = self.item_requested_between(date(2026, 12, 4), date(2026, 12, 4))
-        assert item.get_availability_status() == Item.Statuses.UNAVAILABLE
+        assert item.get_availability_status() == Item.Availability.UNAVAILABLE
 
     def test_the_utc_date_is_not_the_librarys_today(self):
         """Requested for the 5th, which has not started here yet.
@@ -169,7 +172,7 @@ class AvailabilityTests(TestCase):
         library on the 5th and report the item unavailable.
         """
         item = self.item_requested_between(date(2026, 12, 5), date(2026, 12, 5))
-        assert item.get_availability_status() == Item.Statuses.AVAILABLE
+        assert item.get_availability_status() == Item.Availability.AVAILABLE
 
     def test_no_loans_means_available(self):
         """The seam between the two above: with no rows, neither date matters."""
@@ -179,4 +182,4 @@ class AvailabilityTests(TestCase):
             current_holder=self.holder,
             bottomliner=self.holder,
         )
-        assert item.get_availability_status() == Item.Statuses.AVAILABLE
+        assert item.get_availability_status() == Item.Availability.AVAILABLE

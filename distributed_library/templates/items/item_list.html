@@ -7,11 +7,7 @@
       {% for item in item_list %}
       <li>
         <a href="{{ item.get_absolute_url }}">{{ item.name }}</a> ({{ item.item_type }}),
-        {% if item.get_availability_status == item.Statuses.AVAILABLE %}
-          Available
-        {% else %}
-          Unavailable
-        {% endif %}
+        {{ item.get_availability_status.label }}
         {{ item.get_loan_date_ranges }}
       </li>
       {% endfor %}
