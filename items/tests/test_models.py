@@ -21,12 +21,9 @@ def unsaved_item(**overrides):
 
     `pk` is set by hand so get_absolute_url() has something to reverse with.
 
-    current_holder/bottomliner are assigned *unsaved* User instances. They carry
-    default=1, which Django applies at __init__ time, so a plain Item(...) ends
-    up with bottomliner_id == 1 and any access to `.bottomliner` issues a SELECT
-    to resolve the foreign key -- which SimpleTestCase (correctly) refuses.
-    Assigning an object instead of an id populates the descriptor cache. See the
-    characterization test at the bottom for why that default is a problem.
+    The custody fields are assigned *unsaved* User instances. Reading an unassigned
+    foreign key issues a SELECT to resolve it, which SimpleTestCase (correctly)
+    refuses; assigning an object instead of an id populates the descriptor cache.
     """
     defaults = {
         "pk": 7,
@@ -69,33 +66,54 @@ class ItemTests(SimpleTestCase):
         """max_loan_duration is currently written by nothing; policy will own it."""
         assert unsaved_item().max_loan_duration is None
 
-    def test_str_assumes_a_non_null_bottomliner(self):
-        """CHARACTERIZATION TEST -- documents a landmine, not desired behavior.
+    def test_str_says_so_when_there_is_no_bottomliner(self):
+        """An item has no fixed home until somebody agrees to bottomline it."""
+        item = unsaved_item(name="Food dehydrator", bottomliner=None)
+        assert str(item) == "Food dehydrator, no bottomliner yet"
 
-        `bottomliner` is non-nullable today, so __str__ can assume it resolves.
-        It should probably be nullable: an item has no fixed home until someone
-        agrees to bottomline it. Making it nullable would make this raise
-        RelatedObjectDoesNotExist, and __str__ would then have to handle None.
-        This test is written to fail on purpose when that change lands.
-        """
-        item = unsaved_item(bottomliner=None)
-        with self.assertRaises(Item.bottomliner.RelatedObjectDoesNotExist):
-            str(item)
-
-    def test_custody_fields_currently_default_to_user_id_1(self):
-        """CHARACTERIZATION TEST -- documents a bug, not desired behavior.
-
-        current_holder and bottomliner are `default=1, on_delete=SET_DEFAULT`,
-        so the app depends on a user with id 1 existing: delete that user and
-        every item insert raises IntegrityError. The default is also applied at
-        __init__ time, which is why unsaved_item() above has to assign users by
-        hand. The fix is to drop the default, make current_holder explicit, and
-        give bottomliner an on_delete that doesn't silently hand items to a
-        stranger -- at which point this test is expected to fail on purpose.
-        """
+    def test_custody_is_unknown_until_somebody_is_named(self):
+        """Neither field defaults, so an untriaged item says so rather than
+        pointing at whoever happens to hold id 1."""
         item = Item(name="Wheelchair", item_type=ItemType(name="Wheelchair", category="medi"))
-        assert item.current_holder_id == 1
-        assert item.bottomliner_id == 1
+        assert item.current_holder_id is None
+        assert item.bottomliner_id is None
+
+    def test_only_an_item_with_a_holder_can_be_requested(self):
+        """A request is answered by the holder, so custody is a precondition."""
+        assert unsaved_item().can_be_requested() is True
+        assert unsaved_item(current_holder=None).can_be_requested() is False
+
+
+class CustodyTests(TestCase):
+    """What the database says about an item nobody has claimed."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.donatello = User.objects.create(
+            username="donnie", first_name="Donatello", last_name="Hamato", email="donnie@example.com"
+        )
+        cls.drill_type = ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
+        cls.wheelchair_type = ItemType.objects.create(name="Wheelchair", category=ItemType.Categories.MEDICAL)
+
+    def test_a_donated_item_can_wait_for_triage(self):
+        """Intake records the thing before anybody has agreed to keep it."""
+        item = Item.objects.create(name="Donated wheelchair", item_type=self.wheelchair_type)
+        assert item.current_holder is None
+        assert item.bottomliner is None
+
+    def test_losing_a_member_leaves_their_items_without_a_holder(self):
+        """SET_NULL, so a departed member's items stay in the catalog unassigned
+        instead of being handed to a stranger or blocking the delete."""
+        item = Item.objects.create(
+            name="DeWalt cordless drill",
+            item_type=self.drill_type,
+            current_holder=self.donatello,
+            bottomliner=self.donatello,
+        )
+        self.donatello.delete()
+        item.refresh_from_db()
+        assert item.current_holder is None
+        assert item.bottomliner is None
 
 
 @override_settings(TIME_ZONE="America/New_York")

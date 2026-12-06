@@ -62,10 +62,10 @@ class Item(models.Model):
     # Relational fields
     item_type = models.ForeignKey(ItemType, related_name="items", on_delete=models.PROTECT)
     current_holder = models.ForeignKey(
-        settings.AUTH_USER_MODEL, default=1, related_name="held_items", on_delete=models.SET_DEFAULT
+        settings.AUTH_USER_MODEL, null=True, blank=True, related_name="held_items", on_delete=models.SET_NULL
     )
     bottomliner = models.ForeignKey(
-        settings.AUTH_USER_MODEL, default=1, related_name="bottomline_items", on_delete=models.SET_DEFAULT
+        settings.AUTH_USER_MODEL, null=True, blank=True, related_name="bottomline_items", on_delete=models.SET_NULL
     )
 
     # Choice fields
@@ -73,10 +73,20 @@ class Item(models.Model):
     deposit_tier = models.IntegerField(choices=DepositTiers.choices, default=DepositTiers.TIER_0, blank=False)
 
     def __str__(self):
+        if self.bottomliner is None:
+            return f"{self.name}, no bottomliner yet"
         return f"{self.name}, bottomliner: {self.bottomliner}"
 
     def get_absolute_url(self):
         return reverse("items:detail", args=[str(self.id)])
+
+    def can_be_requested(self):
+        """Whether a request for this item has anybody to ask.
+
+        The holder is the one who accepts a request, so an item whose custody is
+        unknown cannot be requested until somebody is named for it.
+        """
+        return self.current_holder is not None
 
     def get_availability_status(self):
         """

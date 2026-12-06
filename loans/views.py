@@ -40,6 +40,9 @@ class LoanCreateView(LoginRequiredMixin, CreateView):
         """
         Overridden to add the item relation to the Loan instance.
         """
+        if not self.item.can_be_requested():
+            form.add_error(None, f"{self.item.name} has no holder yet, so there's nobody to ask.")
+            return self.form_invalid(form)
 
         form.instance.item = self.item
         form.instance.from_member = self.item.current_holder
