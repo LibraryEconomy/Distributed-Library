@@ -36,6 +36,21 @@ sign into.
 
 The collection starts empty. Create an `ItemType` and an `Item` in the admin, then reload the catalog.
 
+## Configuration
+
+Settings are read from the environment, and `.env` is loaded if present. A deployment should set the same
+names in its own environment instead of a file. See `.env.example` for the full list and its defaults.
+Here are the ones that matter most:
+
+| Variable | Notes |
+|---|---|
+| `DJANGO_SECRET_KEY` | optional in development, **required when `DEBUG=False`** — the app refuses to start otherwise |
+| `DEBUG` | defaults to `True`. Set it to `False` explicitly when deploying |
+| `ALLOWED_HOSTS` | comma-separated; set it once `DEBUG=False` |
+| `TIME_ZONE` | defaults to `America/New_York`. Availability is compared against "today" in this zone, so a library in another city must set it |
+| `DISTRIBUTED_LIBRARY_DB_*` | name, user, password, host, port. The defaults match `compose.yaml` |
+| `EMAIL_BACKEND` | read but unused so far; nothing sends mail yet |
+
 ## The tasks
 
 Everything runs through `uv run invoke <task>`, which also installs the dev dependencies:
@@ -54,21 +69,6 @@ Everything runs through `uv run invoke <task>`, which also installs the dev depe
 
 `ruff format` is authoritative on whitespace and quote style. Hand-adjusted formatting gets reverted the
 next time anyone runs `invoke format`.
-
-## Configuration
-
-Settings are read from the environment, and `.env` is loaded if present. A deployment should set the same
-names in its own environment instead of a file. See `.env.example` for the full list and its defaults.
-Here are the ones that matter most:
-
-| Variable | Notes |
-|---|---|
-| `DJANGO_SECRET_KEY` | optional in development, **required when `DEBUG=False`** — the app refuses to start otherwise |
-| `DEBUG` | defaults to `True`. Set it to `False` explicitly when deploying |
-| `ALLOWED_HOSTS` | comma-separated; set it once `DEBUG=False` |
-| `TIME_ZONE` | defaults to `America/New_York`. Availability is compared against "today" in this zone, so a library in another city must set it |
-| `DISTRIBUTED_LIBRARY_DB_*` | name, user, password, host, port. The defaults match `compose.yaml` |
-| `EMAIL_BACKEND` | read but unused so far; nothing sends mail yet |
 
 ## Layout
 
