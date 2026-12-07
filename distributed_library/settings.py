@@ -168,9 +168,29 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 
 # Email
-# Nothing sends mail yet. This is here so the environment contract exists before
-# the feature does, since this is the setting most likely to differ per deployment.
+
+# Mail leaves through Django's own SMTP backend, so the relay is a deployment choice and no
+# provider's SDK becomes a dependency.
 EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND") or "django.core.mail.backends.smtp.EmailBackend"
+EMAIL_HOST = os.environ.get("EMAIL_HOST") or "localhost"
+
+# 587 is STARTTLS: connect plain, then upgrade. Resend listens here too, so the default port
+# and EMAIL_USE_TLS work together without being edited. A relay reachable only on 465 wants
+# Django's EMAIL_USE_SSL instead, which is deliberately not offered until some relay we
+# actually use needs it. Read with `or` rather than a default argument so the blank lines
+# .env.example ships mean "unset" instead of a crash at import.
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT") or "587")
+
+# A public relay authenticates. A sendmail on the same host does not, so these stay empty.
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER") or ""
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD") or ""
+
+# Same reason: a blank here must not quietly mean "send without TLS".
+EMAIL_USE_TLS = (os.environ.get("EMAIL_USE_TLS") or "True") == "True"
+
+# Django's own default is webmaster@localhost, which a public relay bounces. This is the
+# address the library publishes as its contact.
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL") or "librarian@libraryeconomy.nyc"
 
 
 # How the library behaves

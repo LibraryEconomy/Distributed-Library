@@ -49,7 +49,9 @@ Here are the ones that matter most:
 | `ALLOWED_HOSTS` | comma-separated; set it once `DEBUG=False` |
 | `TIME_ZONE` | defaults to `America/New_York`. Availability is compared against "today" in this zone, so a library in another city must set it |
 | `DISTRIBUTED_LIBRARY_DB_*` | name, user, password, host, port. The defaults match `compose.yaml` |
-| `EMAIL_BACKEND` | read but unused so far; nothing sends mail yet |
+| `EMAIL_BACKEND` | defaults to the SMTP backend. Set it to `django.core.mail.backends.console.EmailBackend` in development to read mail in the terminal |
+| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS` | the relay mail goes through. Defaults: `localhost`, `587`, no credentials, TLS on |
+| `DEFAULT_FROM_EMAIL` | defaults to `librarian@libraryeconomy.nyc`. Django's own default, `webmaster@localhost`, gets bounced |
 
 ## The tasks
 
