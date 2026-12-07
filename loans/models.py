@@ -1,14 +1,7 @@
 from django.conf import settings
 from django.db import models
 
-
-class LoansManager(models.Manager):
-    """
-    Move this to its own managers.py file for this app.
-    """
-
-    def not_completed(self, **kwargs):
-        return self.exclude(status=Loan.Statuses.COMPLETE, **kwargs)
+from .managers import LoansManager
 
 
 class Loan(models.Model):

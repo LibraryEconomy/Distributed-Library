@@ -2,8 +2,10 @@
 # Docstring here
 """
 
-from django.contrib.auth.models import AbstractUser, BaseUserManager
+from django.contrib.auth.models import AbstractUser
 from django.db import models
+
+from .managers import LibrarianManager, MemberManager
 
 
 class CanonicalEmailField(models.EmailField):
@@ -17,29 +19,6 @@ class CanonicalEmailField(models.EmailField):
         if isinstance(value, str):
             value = value.lower()
         return super().get_prep_value(value)
-
-
-class MemberManager(BaseUserManager):
-    """Members are created by email address, because that is what a member is known by."""
-
-    def create_user(self, email, password=None, **extra_fields):
-        if not email:
-            raise ValueError("A member is identified by their email address.")
-        user = self.model(email=self.normalize_email(email), **extra_fields)
-        # password=None leaves the account unusable until one is set, which is what an
-        # invitation completes.
-        user.set_password(password)
-        user.save(using=self._db)
-        return user
-
-    def create_superuser(self, email, password=None, **extra_fields):
-        extra_fields.setdefault("is_staff", True)
-        extra_fields.setdefault("is_superuser", True)
-        # Whoever can sign in to the admin is a librarian.
-        extra_fields.setdefault("role", User.Roles.LIBRARIAN)
-        if extra_fields.get("is_staff") is not True or extra_fields.get("is_superuser") is not True:
-            raise ValueError("A superuser must have is_staff and is_superuser set to True.")
-        return self.create_user(email, password, **extra_fields)
 
 
 class User(AbstractUser):
@@ -94,14 +73,6 @@ class User(AbstractUser):
 
     def __str__(self):
         return f"{self.first_name} {self.last_name}, {self.email}"
-
-
-class LibrarianManager(MemberManager):
-    """Inherits the email-based creation so Librarian.objects.create_user() works too."""
-
-    def get_queryset(self, *args, **kwargs):
-        results = super().get_queryset(*args, **kwargs)
-        return results.filter(role=User.Roles.LIBRARIAN)
 
 
 class Librarian(User):
