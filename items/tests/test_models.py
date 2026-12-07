@@ -105,7 +105,7 @@ class CustodyTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        cls.donatello = User.objects.create(first_name="Donatello", last_name="Hamato", email="donnie@example.com")
+        cls.donatello = User.objects.create(first_name="Donatello", last_name="Hamato", email="donatello@example.com")
         cls.drill_type = ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
         cls.wheelchair_type = ItemType.objects.create(name="Wheelchair", category=ItemType.Categories.MEDICAL)
 

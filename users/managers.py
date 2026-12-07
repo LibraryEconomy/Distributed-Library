@@ -1,10 +1,15 @@
-"""Managers for members.
+"""Managers for members and invitations.
 
 Nothing here imports users.models -- a manager reaches the class it is attached to
 through self.model, which is also what keeps this out of a circular import.
 """
 
+from datetime import timedelta
+
+from django.conf import settings
 from django.contrib.auth.models import BaseUserManager
+from django.db import models
+from django.utils import timezone
 
 
 class MemberManager(BaseUserManager):
@@ -36,3 +41,18 @@ class LibrarianManager(MemberManager):
     def get_queryset(self, *args, **kwargs):
         results = super().get_queryset(*args, **kwargs)
         return results.filter(role=self.model.Roles.LIBRARIAN)
+
+
+class InviteManager(models.Manager):
+    """Invitations are created here so the length of the window is one expression.
+
+    The length is a setting rather than a number written here,
+    so it can be configurable by librarians.
+    """
+
+    def create_for(self, email, created_by):
+        return self.create(
+            email=email,
+            created_by=created_by,
+            expires_at=timezone.now() + timedelta(days=settings.INVITE_VALID_DAYS),
+        )

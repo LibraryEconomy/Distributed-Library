@@ -172,3 +172,11 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Nothing sends mail yet. This is here so the environment contract exists before
 # the feature does, since this is the setting most likely to differ per deployment.
 EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND") or "django.core.mail.backends.smtp.EmailBackend"
+
+
+# How the library behaves
+# These are the numbers a monthly meeting decides and a self-hosting chapter then decides
+# differently, so they live here where either can change one.
+
+# How long an invitation link stays open before a librarian would send a fresh one.
+INVITE_VALID_DAYS = int(os.environ.get("INVITE_VALID_DAYS", "14"))

@@ -2,23 +2,34 @@
 # Docstring here
 """
 
+from django.conf import settings
 from django.contrib.auth.models import AbstractUser
+from django.core import signing
 from django.db import models
+from django.utils import timezone
 
-from .managers import LibrarianManager, MemberManager
+from .managers import InviteManager, LibrarianManager, MemberManager
 
 
 class CanonicalEmailField(models.EmailField):
     """An email address is an identity here, so case is not part of it.
 
-    Mail itself treats the local part as case-insensitive, so "June@" and "june@" are
-    one member. save() lowercases so the object in Python and the row in Postgres agree.
+    Mail itself treats the local part as case-insensitive, so "Leonardo@" and "leonardo@"
+    are one member. get_prep_value covers lookups and the row; pre_save covers the object in
+    Python, which is what lets an invitation's address be compared to a member's.
     """
 
     def get_prep_value(self, value):
         if isinstance(value, str):
             value = value.lower()
         return super().get_prep_value(value)
+
+    def pre_save(self, model_instance, add):
+        value = super().pre_save(model_instance, add)
+        if isinstance(value, str) and value != value.lower():
+            value = value.lower()
+            setattr(model_instance, self.attname, value)
+        return value
 
 
 class User(AbstractUser):
@@ -62,9 +73,6 @@ class User(AbstractUser):
     objects = MemberManager()
 
     def save(self, *args, **kwargs):
-        if self.email:
-            self.email = self.email.lower()
-
         # A new row takes its role from base_role, which is how the Librarian proxy
         # produces a librarian.
         if not self.pk and self.role == self._meta.get_field("role").get_default():
@@ -84,3 +92,64 @@ class Librarian(User):
 
     class Meta:
         proxy = True
+
+
+class Invite(models.Model):
+    """A librarian's offer to let one address become a member, over a signed link.
+
+    Membership is granted by a person rather than by a form, because the library decides
+    who joins. The token is stateless and carries nothing but this row's pk. The row is
+    what decides whether the link still works.
+    """
+
+    # The address a member will be created from, canonicalized the same way a member's is
+    # so the two can be compared. Not unique: a librarian may send another once one lapses.
+    email = CanonicalEmailField("email address")
+
+    # Null once the librarian who sent it is gone. An invitation should not vanish because
+    # a person's account did.
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="invitations_sent"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    # The only clock the app uses for expiry. signing's own max_age is deliberately unused.
+    expires_at = models.DateTimeField()
+    # Stamped when somebody completes the page the link opens, so a link works once.
+    used_at = models.DateTimeField(null=True, blank=True)
+
+    objects = InviteManager()
+
+    # Namespaces the signature, so a token minted for some other feature cannot be read as
+    # an invitation even though both are signed with the same key.
+    SIGNING_SCOPE = "users.Invite"
+
+    class Meta:
+        # Newest first, so the screen a librarian works from shows the live invitations
+        # before the lapsed ones.
+        ordering = ("-created_at", "id")
+
+    def __str__(self):
+        return f"invitation for {self.email}"
+
+    def token(self):
+        """The string that goes into the link. Carries this row's pk and nothing else."""
+        return signing.dumps({"pk": self.pk}, salt=self.SIGNING_SCOPE)
+
+    @classmethod
+    def from_token(cls, token):
+        """The invitation a link refers to, or None when the link is not usable.
+
+        Forged, tampered, signed with a rotated SECRET_KEY, and pointing at a deleted row
+        all look the same from here: there is no invitation behind the link. The view turns
+        that into a single 404 rather than telling a stranger which of the four it was.
+        """
+        try:
+            payload = signing.loads(token, salt=cls.SIGNING_SCOPE)
+        except signing.BadSignature:
+            return None
+        return cls.objects.filter(pk=payload.get("pk")).first()
+
+    @property
+    def is_usable(self):
+        """Whether the link still opens the completion page. The only place that asks."""
+        return self.used_at is None and self.expires_at > timezone.now()
