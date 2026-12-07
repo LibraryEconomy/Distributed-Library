@@ -16,6 +16,8 @@ from users.models import User
 
 
 class LoanCreateTests(TestCase):
+    """Asking to borrow something, from the request form outward."""
+
     START = date(2026, 12, 12)
     END = date(2026, 12, 14)
 

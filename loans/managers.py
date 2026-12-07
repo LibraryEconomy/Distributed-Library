@@ -10,4 +10,5 @@ class LoansManager(models.Manager):
     """
 
     def not_completed(self, **kwargs):
+        """Everything not marked complete, which is also everything nobody has answered."""
         return self.exclude(status=self.model.Statuses.COMPLETE, **kwargs)

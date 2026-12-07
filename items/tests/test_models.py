@@ -39,6 +39,8 @@ def unsaved_item(**overrides):
 
 
 class ItemTypeTests(SimpleTestCase):
+    """A name and a category, which together are the vocabulary."""
+
     def test_str_names_and_categorizes(self):
         assert str(ItemType(name="Drill", category="tool")) == "Drill (tool)"
 
@@ -49,6 +51,8 @@ class ItemTypeTests(SimpleTestCase):
 
 
 class ItemTests(SimpleTestCase):
+    """What an item says about itself, without a database in the way."""
+
     def test_str_names_the_item_and_its_bottomliner(self):
         item = unsaved_item(name="Food dehydrator")
         assert str(item) == "Food dehydrator, bottomliner: Sam Agnew, sam@example.com"

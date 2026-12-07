@@ -28,17 +28,20 @@ class InviteCompleteView(FormView):
     success_url = reverse_lazy("items:index")
 
     def get_invite(self):
+        """The invitation this link is for, or a 404 when it opens nothing any more."""
         invite = Invite.from_token(self.kwargs["token"])
         if invite is None or not invite.is_usable:
             raise Http404("This invitation is not valid.")
         return invite
 
     def get_form_kwargs(self):
+        """The form gets the invitation, because the address is not the visitor's to supply."""
         kwargs = super().get_form_kwargs()
         kwargs["invite"] = self.get_invite()
         return kwargs
 
     def form_valid(self, form):
+        """Create the member and close the link, in one transaction."""
         with transaction.atomic():
             # Lock the row, so two tabs on one link cannot both complete it. Re-checked
             # under the lock because the clock and the other tab do not wait for us.

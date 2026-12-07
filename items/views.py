@@ -1,3 +1,5 @@
+"""Pages for browsing the catalog."""
+
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.views.generic import CreateView, DetailView, ListView, TemplateView, UpdateView
 
@@ -5,10 +7,14 @@ from .models import Item
 
 
 class ItemIndexView(TemplateView):
+    """The landing page."""
+
     template_name = "items/index.html"
 
 
 class ItemListView(ListView):
+    """The whole collection, narrowed by ?q= against the item name when one is given."""
+
     model = Item
 
     def get_queryset(self):
@@ -21,9 +27,12 @@ class ItemListView(ListView):
 
 
 class ItemDetailView(DetailView):
+    """One item, and the dates it is already spoken for."""
+
     model = Item
 
     def get_context_data(self, **kwargs):
+        """Adds the windows people have already asked for."""
         context = super().get_context_data(**kwargs)
 
         loans = self.object.loans.not_completed()
@@ -46,6 +55,7 @@ class ItemLoansView(DetailView):
     template_name = "items/item_loans.html"
 
     def get_context_data(self, **kwargs):
+        """The holds on this item, newest request first."""
         context = super().get_context_data(**kwargs)
 
         loans = self.object.loans.not_completed()

@@ -16,6 +16,9 @@ class MemberManager(BaseUserManager):
     """Members are created by email address, because that is what a member is known by."""
 
     def create_user(self, email, password=None, **extra_fields):
+        """Create a member by address. Without a password the row exists but nobody can
+        sign in to it, which is what an unanswered invitation looks like.
+        """
         if not email:
             raise ValueError("A member is identified by their email address.")
         user = self.model(email=self.normalize_email(email), **extra_fields)
@@ -26,6 +29,7 @@ class MemberManager(BaseUserManager):
         return user
 
     def create_superuser(self, email, password=None, **extra_fields):
+        """A sign-in for the admin, which makes that person a librarian too."""
         extra_fields.setdefault("is_staff", True)
         extra_fields.setdefault("is_superuser", True)
         # Whoever can sign in to the admin is a librarian.
@@ -39,6 +43,7 @@ class LibrarianManager(MemberManager):
     """Inherits the email-based creation so Librarian.objects.create_user() works too."""
 
     def get_queryset(self, *args, **kwargs):
+        """Only the rows whose role is LIBRARIAN."""
         results = super().get_queryset(*args, **kwargs)
         return results.filter(role=self.model.Roles.LIBRARIAN)
 

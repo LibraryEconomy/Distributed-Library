@@ -1,6 +1,4 @@
-"""
-# Docstring here
-"""
+"""Members, their standing, and the invitation that turns a stranger into one."""
 
 from django.conf import settings
 from django.contrib.auth.models import AbstractUser
@@ -20,11 +18,13 @@ class CanonicalEmailField(models.EmailField):
     """
 
     def get_prep_value(self, value):
+        """Lowercase lookups, so a filter matches whichever way the address was typed."""
         if isinstance(value, str):
             value = value.lower()
         return super().get_prep_value(value)
 
     def pre_save(self, model_instance, add):
+        """Lowercase the object as well, so it agrees with the row it is about to write."""
         value = super().pre_save(model_instance, add)
         if isinstance(value, str) and value != value.lower():
             value = value.lower()
@@ -33,8 +33,11 @@ class CanonicalEmailField(models.EmailField):
 
 
 class User(AbstractUser):
-    """
-    # Docstring here
+    """A person the library has let in, known by their email address.
+
+    There is no username, the address is the identity and it is unique. Standing is the
+    gate on what a newer member may borrow and role says who has stewardship duties, but
+    nothing enforces either yet.
     """
 
     # The importer dedupes on this and the invite flow will look members up by it.
@@ -73,8 +76,9 @@ class User(AbstractUser):
     objects = MemberManager()
 
     def save(self, *args, **kwargs):
-        # A new row takes its role from base_role, which is how the Librarian proxy
-        # produces a librarian.
+        """A new row takes its role from base_role, which is how the Librarian proxy produces
+        a librarian. A role asked for explicitly, like a superuser's, is left alone.
+        """
         if not self.pk and self.role == self._meta.get_field("role").get_default():
             self.role = self.base_role
         return super().save(*args, **kwargs)
@@ -84,6 +88,12 @@ class User(AbstractUser):
 
 
 class Librarian(User):
+    """A member with stewardship duties, as a proxy so there stays one table of people.
+
+    Created through this, the row gets the LIBRARIAN role, and querying it returns only
+    librarians. Nothing yet refuses a member something because of their role.
+    """
+
     # This sets the user role to LIBRARIAN during record creation
     base_role = User.Roles.LIBRARIAN
 

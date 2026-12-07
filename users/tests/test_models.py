@@ -19,6 +19,8 @@ from users.models import Invite, Librarian, User
 
 
 class UserDefaultTests(SimpleTestCase):
+    """What a brand new member gets without anybody setting anything."""
+
     def test_new_members_are_members_not_librarians(self):
         assert User(email="michelangelo@example.com").role == User.Roles.MEMBER
 

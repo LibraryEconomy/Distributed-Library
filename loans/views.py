@@ -1,3 +1,5 @@
+"""Pages for asking to borrow something."""
+
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.shortcuts import get_object_or_404
@@ -10,6 +12,8 @@ from .models import Loan
 
 
 class LoanDetailView(DetailView):
+    """One loan on its own page."""
+
     model = Loan
 
 
@@ -55,6 +59,7 @@ class LoanCreateView(LoginRequiredMixin, CreateView):
         return super().form_valid(form)
 
     def get_success_url(self):
+        """Back to the item, where the request just made is visible."""
         return reverse("items:detail", kwargs={"pk": self.item.id})
 
 

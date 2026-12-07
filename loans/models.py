@@ -1,3 +1,5 @@
+"""Holds and requests: the record that somebody has, or asked for, an item."""
+
 from django.conf import settings
 from django.db import models
 
@@ -5,13 +7,17 @@ from .managers import LoansManager
 
 
 class Loan(models.Model):
-    """
-    Add docstring here.
+    """A request, and later a hold, on one item between two members.
+
+    A request is not a loan. Nothing becomes real until the holder accepts, so a row in
+    this table is only ever somebody's word that they asked.
     """
 
     class Statuses(models.TextChoices):
-        """
-        Add docstring here.
+        """The three states a row can be in.
+
+        Only the field's own default ever sets one, which is why an unanswered request is
+        still indistinguishable from a hold nobody has refused.
         """
 
         REQUEST = "rqst", "Requested"

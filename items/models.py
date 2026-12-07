@@ -1,5 +1,5 @@
-"""
-Add docstring here.
+"""The catalog: what the library owns, what kind of thing each one is, and whether
+it can be borrowed today.
 """
 
 from django.conf import settings
@@ -9,11 +9,14 @@ from django.utils import timezone
 
 
 class ItemType(models.Model):
-    """
-    Add docstring here.
+    """The vocabulary of things the library names, like Drill or Wheelchair.
+
+    Two identical routers in the collection are two Items sharing one ItemType.
     """
 
     class Categories(models.TextChoices):
+        """Fixed categories, stored as four-character codes rather than spelled out."""
+
         TOOLS = "tool", "Building/Power tools"
         KITCHEN = "kchn", "Kitchen"
         SPORTS = "sprt", "Sports Gear"
@@ -35,21 +38,27 @@ class ItemType(models.Model):
         unique_together = (("name", "category"),)
 
     def __str__(self):
+        """How this reads in an admin dropdown. Prints the stored code, not the label."""
         return f"{self.name} ({self.category})"
 
 
 class Item(models.Model):
-    """
-    Add docstring here.
+    """One physical thing somebody is holding for the library.
+
+    Custody is two columns: current_holder is where it is now, bottomliner is where it
+    lives when it has a fixed place. Either can be empty. Availability is computed from
+    the loans and the condition, never stored.
     """
 
-    # Computed from loans and condition, never stored.
     class Availability(models.TextChoices):
+        """Computed from loans and condition by get_availability_status(), never stored."""
+
         AVAILABLE = "available", "Available"
         UNAVAILABLE = "unavailable", "Unavailable"
 
-    # Unclear if this will be used so far.
     class DepositTiers(models.IntegerChoices):
+        """Intended to gate what a member on trial may borrow. Nothing reads it yet."""
+
         TIER_0 = 0
         TIER_1 = 1
         TIER_2 = 2
@@ -82,6 +91,7 @@ class Item(models.Model):
         ordering = ("name",)
 
     def __str__(self):
+        """Says so out loud when an item has no bottomliner yet, rather than trailing a comma."""
         if self.bottomliner is None:
             return f"{self.name}, no bottomliner yet"
         return f"{self.name}, bottomliner: {self.bottomliner}"

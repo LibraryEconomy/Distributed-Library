@@ -32,6 +32,10 @@ class InviteCompletionForm(forms.Form):
         self.invite = invite
 
     def clean(self):
+        """Reject an address that already has a member, a mismatch, and a password Django
+        would refuse. The address is never the visitor's to choose, so it is used here and
+        never checked against what was typed.
+        """
         cleaned = super().clean()
 
         if self.invite is not None and User.objects.filter(email=self.invite.email).exists():

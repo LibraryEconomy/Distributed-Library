@@ -62,19 +62,23 @@ def makemigrations(context):
 
 @task
 def migrate(context):
+    """Apply migrations to the development database."""
     context.run("python manage.py migrate", echo=True)
 
 
 @task
 def superuser(context):
+    """Create a sign-in that can reach the admin, by email address."""
     context.run("python manage.py createsuperuser", echo=True, pty=True)
 
 
 @task
 def shell(context):
+    """A Django shell against the development database."""
     context.run("python manage.py shell", echo=True, pty=True)
 
 
 @task
 def runserver(context):
+    """Run the development server."""
     context.run("python manage.py runserver", echo=True, pty=True)

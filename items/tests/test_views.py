@@ -12,6 +12,8 @@ from users.models import User
 
 
 class ItemDetailTests(TestCase):
+    """The item page, and what a member is allowed to see on it."""
+
     @classmethod
     def setUpTestData(cls):
         holder = User.objects.create(first_name="Raphael", last_name="Hamato", email="raphael@example.com")

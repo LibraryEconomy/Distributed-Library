@@ -14,6 +14,8 @@ from users.models import User
 
 
 class LoanOrderingTests(TestCase):
+    """The order a loan queryset comes back in."""
+
     @classmethod
     def setUpTestData(cls):
         cls.holder = User.objects.create(first_name="April", last_name="O'Neil", email="april@example.com")
