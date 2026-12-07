@@ -23,7 +23,7 @@
 
     {% block authentication %}
       {% if user.is_authenticated %}
-        Hi {{ user.username }}!
+        Hi {{ user.get_full_name|default:user.email }}!
         <form action="{% url 'logout' %}" method="post">
           {% csrf_token %}
           <button type="submit">Log Out</button>

@@ -21,12 +21,8 @@ class LoanCreateTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        cls.holder = User.objects.create(
-            username="april", first_name="April", last_name="O'Neil", email="april@example.com"
-        )
-        cls.member = User.objects.create(
-            username="casey", first_name="Casey", last_name="Jones", email="casey@example.com"
-        )
+        cls.holder = User.objects.create(first_name="April", last_name="O'Neil", email="april@example.com")
+        cls.member = User.objects.create(first_name="Casey", last_name="Jones", email="casey@example.com")
         cls.drill_type = ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
         cls.wheelchair_type = ItemType.objects.create(name="Wheelchair", category=ItemType.Categories.MEDICAL)
 

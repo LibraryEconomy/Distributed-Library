@@ -14,7 +14,7 @@ from users.models import User
 class ItemDetailTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        holder = User.objects.create(username="raph", first_name="Raph", last_name="Hamato", email="raph@example.com")
+        holder = User.objects.create(first_name="Raphael", last_name="Hamato", email="raph@example.com")
         cls.item = Item.objects.create(
             name="DeWalt cordless drill",
             item_type=ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS),

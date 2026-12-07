@@ -105,9 +105,7 @@ class CustodyTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        cls.donatello = User.objects.create(
-            username="donnie", first_name="Donatello", last_name="Hamato", email="donnie@example.com"
-        )
+        cls.donatello = User.objects.create(first_name="Donatello", last_name="Hamato", email="donnie@example.com")
         cls.drill_type = ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
         cls.wheelchair_type = ItemType.objects.create(name="Wheelchair", category=ItemType.Categories.MEDICAL)
 
@@ -146,12 +144,8 @@ class AvailabilityTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        cls.holder = User.objects.create(
-            username="april", first_name="April", last_name="O'Neil", email="april@example.com"
-        )
-        cls.requester = User.objects.create(
-            username="casey", first_name="Casey", last_name="Jones", email="casey@example.com"
-        )
+        cls.holder = User.objects.create(first_name="April", last_name="O'Neil", email="april@example.com")
+        cls.requester = User.objects.create(first_name="Casey", last_name="Jones", email="casey@example.com")
         cls.item_type = ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
 
     def setUp(self):

@@ -52,4 +52,6 @@ select = ["E", "F", "W", "I", "B", "UP", "C4", "S", "DTZ", "SIM", "RUF", "DJ"]
 known-first-party = ["accounts", "distributed_library", "items", "loans", "users"]
 
 [tool.ruff.lint.per-file-ignores]
-"*/tests/*" = ["S101"]
+# S101: assert is the point of a test. S105/S106: a test needs a literal password to
+# sign in with, and there is no secret in this repo for it to be mistaken for.
+"*/tests/*" = ["S101", "S105", "S106"]
