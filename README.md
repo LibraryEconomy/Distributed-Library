@@ -24,7 +24,7 @@ cp .env.example .env          # defaults work as-is; edit only if you need to
 uv sync --all-extras          # installs Python 3.12 deps + the dev tools
 docker compose up -d          # Postgres 16 on 127.0.0.1:5432
 uv run invoke migrate
-uv run invoke superuser       # you will be prompted for a username and password
+uv run invoke superuser       # prompts for an email address, then a password
 uv run invoke runserver
 ```
 
@@ -76,8 +76,7 @@ Here are the ones that matter most:
 distributed_library/   settings, root urls, wsgi/asgi
 items/                 Item and ItemType, the catalog views
 loans/                 Loan, the request form, the loans manager
-users/                 the custom User (and a Librarian proxy)
-accounts/                public sign-up, slated to be replaced by librarian-created invites
+users/                 the custom User (and a Librarian proxy), and the invitations that bring members in
 compose.yaml           Postgres for local development only; the app runs under runserver
 tasks.py               the invoke tasks above
 ```

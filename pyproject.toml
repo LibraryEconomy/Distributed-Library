@@ -32,7 +32,7 @@ package = false
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "distributed_library.settings"
 pythonpath = ["."]
-testpaths = ["accounts", "items", "loans", "users"]
+testpaths = ["items", "loans", "users"]
 python_files = ["test_*.py"]
 addopts = "-ra --strict-markers --tb=short"
 

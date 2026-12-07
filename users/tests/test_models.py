@@ -44,10 +44,11 @@ class UserDefaultTests(SimpleTestCase):
     def test_contact_fields_are_not_schema_required(self):
         """The other side of the characterization test this replaces.
 
-        These were blank=False while CustomUserCreationForm never collected them, so
-        signup wrote empty strings into columns the schema insisted on. Nothing
-        collects them now, so the schema must not demand them -- a member who attends
-        a meeting and gets approved should not be blocked over a missing street number.
+        These were blank=False while the old public signup form never collected them, so
+        signup wrote empty strings into columns the schema insisted on. Nothing collects
+        them now -- the invitation's completion form asks for a name and a password only
+        -- so the schema must not demand them. A member who attends a meeting and gets
+        approved should not be blocked over a missing street number.
         """
         required = {f.name for f in User._meta.get_fields() if getattr(f, "blank", True) is False}
 
