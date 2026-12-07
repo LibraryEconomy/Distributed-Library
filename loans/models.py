@@ -38,6 +38,10 @@ class Loan(models.Model):
     # Add our custom manager for this class for convenient query methods.
     objects = LoansManager()
 
+    class Meta:
+        # Newest request first, id breaks ties.
+        ordering = ("-start_date", "id")
+
     def __str__(self):
         return (
             f"{self.item.name}: from {self.from_member.first_name} "

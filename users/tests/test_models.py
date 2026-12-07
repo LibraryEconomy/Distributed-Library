@@ -175,3 +175,22 @@ class EmailIdentityTests(TestCase):
         assert self.client.login(username="NEIGHBOR@example.com", password=self.PASSWORD)
         # The negative control: a login assertion that is always true would pass this too.
         assert not self.client.login(username="neighbor@example.com", password="wrong-bicycle")
+
+
+class LibrarianQueryTests(TestCase):
+    """The proxy's manager filters.
+
+    Deleting the filter leaves every other test green: the proxy tests assert base_role
+    and create_user's role, both of which hold whether or not the queryset restricts
+    anything.
+    """
+
+    PASSWORD = "sunny-bicycle"
+
+    def test_the_librarian_queryset_sees_only_librarians(self):
+        librarian = Librarian.objects.create_user("chief@example.com", password=self.PASSWORD)
+        member = User.objects.create_user("neighbor@example.com", password=self.PASSWORD)
+        assert list(Librarian.objects.all()) == [librarian]
+        # The negative control: the member is in the table and simply not returned, so a
+        # setup that failed to create them could not pass this either.
+        assert member in User.objects.all()
