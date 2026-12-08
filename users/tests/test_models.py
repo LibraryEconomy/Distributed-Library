@@ -33,10 +33,6 @@ class UserDefaultTests(SimpleTestCase):
     def test_librarian_proxy_declares_its_base_role(self):
         """User.save() copies base_role into role on insert, which is how a Librarian
         created through the proxy ends up with the LIBRARIAN role.
-
-        Note this is the only place the role distinction currently does anything:
-        no view, mixin or template consults `role`, so any logged-in member can
-        currently edit any item.
         """
         assert Librarian.base_role == User.Roles.LIBRARIAN
         assert User.base_role == User.Roles.MEMBER
@@ -312,3 +308,25 @@ class InviteTests(TestCase):
         assert invite.email == "michelangelo@example.com", "the object must agree with the row"
         invite.refresh_from_db()
         assert invite.email == "michelangelo@example.com"
+
+    def test_the_queryset_says_what_is_usable_says(self):
+        """live() and lapsed() are the same rule as is_usable, written for a queryset so the
+        admin's filter can ask it. Two spellings of one policy is the drift this pins: change
+        one and a row shows up on the wrong side of the filter while its own is_usable still
+        says something else.
+        """
+        live = self.invite("michelangelo@example.com")
+        used = self.invite("rafael@example.com")
+        used.used_at = timezone.now()
+        used.save()
+        expired = self.invite("leonardo@example.com")
+        expired.expires_at = timezone.now() - timedelta(seconds=1)
+        expired.save()
+
+        assert list(Invite.objects.live()) == [live]
+        assert {invite.email for invite in Invite.objects.lapsed()} == {
+            "rafael@example.com",
+            "leonardo@example.com",
+        }
+        for invite in (live, used, expired):
+            assert invite.is_usable == (invite in Invite.objects.live()), f"{invite.email} disagrees with itself"

@@ -48,7 +48,24 @@ class LibrarianManager(MemberManager):
         return results.filter(role=self.model.Roles.LIBRARIAN)
 
 
-class InviteManager(models.Manager):
+class InviteQuerySet(models.QuerySet):
+    """The one question anybody asks about an invitation, in the two directions it gets asked."""
+
+    def live(self):
+        """Invitations whose link still opens the completion page.
+
+        The queryset form of ``Invite.is_usable``, and the two have to say the same thing, which is
+        what the test in test_models.py pins. The admin's filter asks this instead of writing the
+        comparison again, so the rule keeps one home.
+        """
+        return self.filter(used_at__isnull=True, expires_at__gt=timezone.now())
+
+    def lapsed(self):
+        """The complement: somebody finished it, or the window closed."""
+        return self.exclude(used_at__isnull=True, expires_at__gt=timezone.now())
+
+
+class InviteManager(models.Manager.from_queryset(InviteQuerySet)):
     """Invitations are created here so the length of the window is one expression.
 
     The length is a setting rather than a number written here,

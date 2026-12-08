@@ -73,6 +73,12 @@ class User(AbstractUser):
     role = models.CharField(max_length=50, choices=Roles.choices, default=Roles.MEMBER)
     current_standing = models.CharField(max_length=50, choices=Standings.choices, default=Standings.TRIAL)
 
+    # Alphabetical by email address, because that is what a member is known by and it is the only
+    # answer anything listing people needs. The admin's changelist has no ordering of its own, so
+    # this is what it uses.
+    class Meta:
+        ordering = ("email",)
+
     objects = MemberManager()
 
     def save(self, *args, **kwargs):
