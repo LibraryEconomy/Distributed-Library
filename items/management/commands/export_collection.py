@@ -12,7 +12,6 @@ import io
 from pathlib import Path
 
 from django.core.management.base import BaseCommand, CommandError
-from django.db.models import Count
 from django.utils import timezone
 
 from items.models import Item
@@ -79,12 +78,7 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        # One query for the whole sheet: the joins are selected and the loan count is annotated.
-        items = Item.objects.select_related("item_type", "current_holder", "bottomliner").annotate(
-            loan_count=Count("loans")
-        )
-        # Ordered by Item.Meta.ordering rather than a second order picked here.
-        rows = [review_row(item) for item in items]
+        rows = [review_row(item) for item in Item.objects.for_review()]
 
         buffer = io.StringIO()
         writer = csv.writer(buffer, lineterminator="\n")

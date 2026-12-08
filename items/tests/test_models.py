@@ -252,6 +252,16 @@ class CatalogOrderingTests(TestCase):
         ]
 
 
+class ReviewQueryTests(SimpleTestCase):
+    """The one query the collection review runs, checked as SQL rather than as rows."""
+
+    def test_it_carries_an_order(self):
+        """``annotate()`` with an aggregate drops the model's default ordering from the SQL, and a
+        grouped query with no ``ORDER BY`` returns rows in whatever order it likes. Asserted on the
+        compiled query because the export test that checks row order is not proof of it."""
+        assert "ORDER BY" in str(Item.objects.for_review().query)
+
+
 class RetirementTests(TestCase):
     """What it means for the group to vote something out of the collection."""
 

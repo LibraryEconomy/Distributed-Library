@@ -7,6 +7,8 @@ from django.db import models
 from django.urls import reverse
 from django.utils import timezone
 
+from .managers import ItemManager
+
 
 class ItemType(models.Model):
     """The vocabulary of things the library names, like Drill or Wheelchair.
@@ -87,6 +89,9 @@ class Item(models.Model):
 
     # Choice fields
     deposit_tier = models.IntegerField(choices=DepositTiers.choices, default=DepositTiers.TIER_0, blank=False)
+
+    # The query the collection review runs, with the model rather than the command that uses it.
+    objects = ItemManager()
 
     class Meta:
         ordering = ("name",)
