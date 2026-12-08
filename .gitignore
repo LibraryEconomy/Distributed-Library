@@ -174,3 +174,6 @@ test-results/
 .dev-secret-key
 # collectstatic output
 /staticfiles/
+# Vim leaves these beside the file it was editing.
+*.swp
+*.swo

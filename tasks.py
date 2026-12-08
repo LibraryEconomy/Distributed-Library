@@ -13,9 +13,9 @@ uv run invoke runserver
 
 from invoke import task
 
-# Anything the site needs at runtime is a dependency; anything that is a tool
-# is a dev extra, and every task below assumes the dev extras are installed
-# (`uv sync --all-extras`, which `uv run` does for us).
+# Anything the site needs at runtime is a dependency; anything that is a tool is a dev extra.
+# `uv run` syncs the runtime dependencies only, so the extras have to arrive from
+# `uv sync --all-extras` before any task below can run.
 
 
 @task

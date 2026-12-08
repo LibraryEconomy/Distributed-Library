@@ -30,9 +30,9 @@ uv run invoke runserver
 
 Then open **<http://127.0.0.1:8000/items/inventory/>**.
 
-There is no page at `/` yet, and `/items/` is a placeholder that lists nothing. `/items/inventory/` is the
-catalog; add `?q=chair` to search it. `/admin/` is the admin site, which the superuser you just created can
-sign into.
+There is no page at `/` yet. `/items/` is a landing page — a heading, a search box and a link,
+but no list of items — and `/items/inventory/` is the catalog; add `?q=chair` to search it.
+`/admin/` is the admin site, which the superuser you just created can sign into.
 
 The collection starts empty. Create an `ItemType` and an `Item` in the admin, then reload the catalog.
 
@@ -53,10 +53,12 @@ Here are the ones that matter most:
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS` | the relay mail goes through. Defaults: `localhost`, `587`, no credentials, TLS on |
 | `DEFAULT_FROM_EMAIL` | defaults to `librarian@libraryeconomy.nyc`. Django's own default, `webmaster@localhost`, gets bounced |
 | `SITE_URL` | the base of the links in outgoing mail. Defaults to `http://127.0.0.1:8000`; set the public address before inviting anybody for real |
+| `INVITE_VALID_DAYS` | how long an invitation link stays open, in days. Defaults to `14`. It is a number the monthly meeting decides, so it lives in the environment rather than in a view |
 
 ## The tasks
 
-Everything runs through `uv run invoke <task>`, which also installs the dev dependencies:
+Everything runs through `uv run invoke <task>`. Those tools are dev extras, installed by the
+`uv sync --all-extras` above — `uv run` on its own only keeps the runtime dependencies in sync:
 
 | Task | Does |
 |---|---|

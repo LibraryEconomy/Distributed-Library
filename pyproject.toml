@@ -49,7 +49,7 @@ extend-exclude = ["*/migrations/*"]
 select = ["E", "F", "W", "I", "B", "UP", "C4", "S", "DTZ", "SIM", "RUF", "DJ"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["accounts", "distributed_library", "items", "loans", "users"]
+known-first-party = ["distributed_library", "items", "loans", "users"]
 
 [tool.ruff.lint.per-file-ignores]
 # S101: assert is the point of a test. S105/S106: a test needs a literal password to
