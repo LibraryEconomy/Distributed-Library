@@ -204,7 +204,7 @@ class ItemTypeUniquenessTests(TestCase):
         ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
 
     def test_the_same_type_cannot_be_recorded_twice(self):
-        """The mistake this stops is importing the cull sheet twice: identical rows
+        """The mistake this stops is importing the collection review sheet twice: identical rows
         that then split every later count of the collection in two.
 
         Two layers, because the importer reaches the second one directly. save() does
