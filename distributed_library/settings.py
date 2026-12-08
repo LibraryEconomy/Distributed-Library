@@ -193,6 +193,12 @@ EMAIL_USE_TLS = (os.environ.get("EMAIL_USE_TLS") or "True") == "True"
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL") or "librarian@libraryeconomy.nyc"
 
 
+# The base every link in an outgoing email is built from. Taken from the request instead, a
+# librarian who reached the site over the network at a meeting would mail a link that only
+# that network can open.
+SITE_URL = os.environ.get("SITE_URL") or "http://127.0.0.1:8000"
+
+
 # How the library behaves
 # These are the numbers a monthly meeting decides and a self-hosting chapter then decides
 # differently, so they live here where either can change one.

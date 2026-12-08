@@ -1,0 +1,18 @@
+{% extends "base_generic.html" %}
+
+{% block title %}Invite someone{% endblock %}
+
+{% block content %}
+  <h1>Invite someone</h1>
+
+  <p>
+    They get one email with one link. It works once, and it expires on its own without anybody
+    having to take it back.
+  </p>
+
+  <form method="post">
+    {% csrf_token %}
+    {{ form }}
+    <button type="submit">Send the invitation</button>
+  </form>
+{% endblock %}

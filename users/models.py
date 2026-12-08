@@ -14,11 +14,11 @@ class CanonicalEmailField(models.EmailField):
 
     Mail itself treats the local part as case-insensitive, so "Leonardo@" and "leonardo@"
     are one member. get_prep_value covers lookups and the row; pre_save covers the object in
-    Python, which is what lets an invitation's address be compared to a member's.
+    Python, which is what lets an invitation's email address be compared to a member's.
     """
 
     def get_prep_value(self, value):
-        """Lowercase lookups, so a filter matches whichever way the address was typed."""
+        """Lowercase lookups, so a filter matches whichever way the email address was typed."""
         if isinstance(value, str):
             value = value.lower()
         return super().get_prep_value(value)
@@ -35,7 +35,7 @@ class CanonicalEmailField(models.EmailField):
 class User(AbstractUser):
     """A person the library has let in, known by their email address.
 
-    There is no username, the address is the identity and it is unique. Standing is the
+    There is no username, the email address is the identity and it is unique. Standing is the
     gate on what a newer member may borrow and role says who has stewardship duties, but
     nothing enforces either yet.
     """
@@ -86,12 +86,21 @@ class User(AbstractUser):
     def __str__(self):
         return f"{self.first_name} {self.last_name}, {self.email}"
 
+    @property
+    def is_librarian(self):
+        """Whether stewardship duties fall to this person.
+
+        A role a librarian grants rather than a value somebody chooses about themselves, which
+        is what makes it safe to gate a screen on.
+        """
+        return self.role == self.Roles.LIBRARIAN
+
 
 class Librarian(User):
     """A member with stewardship duties, as a proxy so there stays one table of people.
 
     Created through this, the row gets the LIBRARIAN role, and querying it returns only
-    librarians. Nothing yet refuses a member something because of their role.
+    librarians.
     """
 
     # This sets the user role to LIBRARIAN during record creation
@@ -105,14 +114,14 @@ class Librarian(User):
 
 
 class Invite(models.Model):
-    """A librarian's offer to let one address become a member, over a signed link.
+    """A librarian's offer to let one email address become a member, over a signed link.
 
     Membership is granted by a person rather than by a form, because the library decides
     who joins. The token is stateless and carries nothing but this row's pk. The row is
     what decides whether the link still works.
     """
 
-    # The address a member will be created from, canonicalized the same way a member's is
+    # The email address a member will be created from, canonicalized the same way a member's is
     # so the two can be compared. Not unique: a librarian may send another once one lapses.
     email = CanonicalEmailField("email address")
 

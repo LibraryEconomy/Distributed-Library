@@ -1,0 +1,21 @@
+{% if invite.created_by %}{{ invite.created_by.get_full_name|default:invite.created_by.email }} invited you to join the Distributed Library, a library
+of things held in common by neighbors and kept in members' homes around the
+neighborhood rather than shelved in one building.
+{% else %}You are invited to join the Distributed Library, a library of things held in
+common by neighbors and kept in members' homes around the neighborhood
+rather than shelved in one building.
+{% endif %}
+Say you need a power drill for one afternoon or a ladder for one weekend,
+and buying one for yourself makes no sense. Ask for it on the site, pick it
+up from the neighbor who is holding onto it, and when your lending time is
+up it becomes available again for the next neighbor to use.
+
+How long you can keep something, and the rest of the rules, are decided
+together at the library's monthly meetings.
+
+Finish joining here:
+
+{{ link }}
+
+This link works once, and only until {{ invite.expires_at|date:"F j, Y" }}. If it lapses, just
+reply to this email and a librarian will send you another.

@@ -52,6 +52,7 @@ Here are the ones that matter most:
 | `EMAIL_BACKEND` | defaults to the SMTP backend. Set it to `django.core.mail.backends.console.EmailBackend` in development to read mail in the terminal |
 | `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS` | the relay mail goes through. Defaults: `localhost`, `587`, no credentials, TLS on |
 | `DEFAULT_FROM_EMAIL` | defaults to `librarian@libraryeconomy.nyc`. Django's own default, `webmaster@localhost`, gets bounced |
+| `SITE_URL` | the base of the links in outgoing mail. Defaults to `http://127.0.0.1:8000`; set the public address before inviting anybody for real |
 
 ## The tasks
 

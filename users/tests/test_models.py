@@ -132,16 +132,22 @@ class EmailIdentityTests(TestCase):
 
     def test_a_librarian_created_through_the_proxy_is_a_librarian(self):
         """save() assigns base_role on insert, and that mechanism is the only reason the
-        proxy produces a librarian. Pinned here so refining it cannot quietly demote them."""
-        assert Librarian.objects.create_user("splinter@example.com", self.PASSWORD).role == User.Roles.LIBRARIAN
+        proxy produces a librarian. Pinned here so refining it cannot quietly demote them.
+        Asserted through is_librarian, because that property is what a screen now turns on."""
+        assert Librarian.objects.create_user("splinter@example.com", self.PASSWORD).is_librarian
 
     def test_a_superuser_is_a_librarian(self):
         """Whoever can sign in to the admin runs the catalog, so the two identities
         should not disagree. save() hands every new row its base_role, which is exactly
         the rule that would demote this one back to member."""
         chief = User.objects.create_superuser("shredder@example.com", self.PASSWORD)
+        assert chief.is_librarian
         assert chief.role == User.Roles.LIBRARIAN
         assert chief.is_staff and chief.is_superuser
+
+    def test_an_ordinary_member_is_not_a_librarian(self):
+        """The refusal the invitation screen exists to make."""
+        assert not User.objects.create_user("karai@example.com", self.PASSWORD).is_librarian
 
     def test_a_member_cannot_be_created_without_an_email(self):
         for empty in ("", None):

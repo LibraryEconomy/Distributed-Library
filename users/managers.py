@@ -16,7 +16,7 @@ class MemberManager(BaseUserManager):
     """Members are created by email address, because that is what a member is known by."""
 
     def create_user(self, email, password=None, **extra_fields):
-        """Create a member by address. Without a password the row exists but nobody can
+        """Create a member by email address. Without a password the row exists but nobody can
         sign in to it, which is what an unanswered invitation looks like.
         """
         if not email:

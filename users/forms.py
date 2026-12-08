@@ -1,6 +1,6 @@
-"""Forms for members.
+"""Forms for the people who fill things in.
 
-Anything a member or an invited stranger fills in goes here rather than onto a view.
+Anything a member, a librarian, or an invited stranger types goes here rather than onto a view.
 """
 
 from django import forms
@@ -8,6 +8,24 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 
 from .models import User
+
+
+class InviteForm(forms.Form):
+    """The one thing a librarian types to invite somebody: whose email address."""
+
+    email = forms.EmailField(max_length=254, label="email address")
+
+    def clean_email(self):
+        """Refuse an email address that already belongs to a member.
+
+        Case is neither compared nor corrected here on purpose. CanonicalEmailField lowercases the
+        lookup as well as the row, so writing the rule again would just be a second place to get
+        it wrong, and a member saved as "april@example.com" is refused as "APRIL@Example.com".
+        """
+        email = self.cleaned_data["email"]
+        if User.objects.filter(email=email).exists():
+            raise forms.ValidationError("That address already belongs to a member.", code="already-a-member")
+        return email
 
 
 class InviteCompletionForm(forms.Form):
@@ -32,8 +50,9 @@ class InviteCompletionForm(forms.Form):
         self.invite = invite
 
     def clean(self):
-        """Reject an address that already has a member, a mismatch, and a password Django
-        would refuse. The address is never the visitor's to choose, so it is used here and
+        """Reject an email address that already has a member, a mismatch, and a password
+        Django would refuse. The email address is never the visitor's to choose, so it is used
+        here and
         never checked against what was typed.
         """
         cleaned = super().clean()

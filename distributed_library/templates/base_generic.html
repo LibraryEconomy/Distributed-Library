@@ -24,6 +24,9 @@
     {% block authentication %}
       {% if user.is_authenticated %}
         Hi {{ user.get_full_name|default:user.email }}!
+        {% if user.is_librarian %}
+          <a href="{% url 'users:invite-send' %}">Invite someone</a>
+        {% endif %}
         <form action="{% url 'logout' %}" method="post">
           {% csrf_token %}
           <button type="submit">Log Out</button>

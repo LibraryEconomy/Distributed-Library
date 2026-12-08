@@ -1,12 +1,16 @@
 """Tests for the users app's views."""
 
-from datetime import timedelta
+import re
+from datetime import UTC, date, datetime, timedelta
 
+from django.conf import settings
 from django.contrib.auth import get_user
+from django.core import mail
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from users.mail import send_invitation
 from users.models import Invite, User
 
 PASSWORD = "one-twenty-two-and-an-eighth"
@@ -114,3 +118,147 @@ class InviteCompletionTests(TestCase):
         assert response.status_code == 200
         assert "already belongs to a member" in response.content.decode()
         assert User.objects.count() == 1
+
+
+class InviteSendTests(TestCase):
+    """Tests for the screen a librarian invites somebody from.
+
+    What the link does once it is opened belongs to InviteCompletionTests above. This class is
+    about who may hand out membership, and it ends by proving the two halves agree about the link.
+    """
+
+    LIBRARIAN = "splinter@example.com"
+    ADDRESS = "donatello@example.com"
+
+    def setUp(self):
+        self.url = reverse("users:invite-send")
+        self.librarian = User.objects.create_user(
+            self.LIBRARIAN, password=PASSWORD, first_name="Splinter", role=User.Roles.LIBRARIAN
+        )
+        self.member = User.objects.create_user("karai@example.com", password=PASSWORD)
+
+    def post(self, **overrides):
+        data = {"email": self.ADDRESS}
+        data.update(overrides)
+        return self.client.post(self.url, data)
+
+    def test_an_anonymous_visitor_is_sent_to_sign_in(self):
+        """Not a 403. Somebody with no account needs the login page, not a refusal."""
+        response = self.client.get(self.url)
+        assert response.status_code == 302
+        assert response.url == f"{reverse('login')}?next={self.url}"
+
+    def test_a_signed_in_member_is_refused(self):
+        self.client.force_login(self.member)
+        assert self.client.get(self.url).status_code == 403
+
+    def test_a_member_posting_anyway_sends_no_invitation(self):
+        """The page being hidden is not the protection. This is."""
+        self.client.force_login(self.member)
+        assert self.post().status_code == 403
+        assert Invite.objects.count() == 0
+        assert mail.outbox == []
+
+    def test_a_librarian_sees_the_form(self):
+        self.client.force_login(self.librarian)
+        response = self.client.get(self.url)
+        assert response.status_code == 200
+        # The href, not the words: this page's own heading says "Invite someone" too, so
+        # asserting the label would pass with the navigation link deleted.
+        assert f'href="{self.url}"' in response.content.decode()
+
+    def test_sending_records_the_invitation_and_sends_the_email(self):
+        self.client.force_login(self.librarian)
+        response = self.client.post(self.url, {"email": self.ADDRESS})
+        assert response.status_code == 302
+        assert response.url == self.url, "back to the form, ready for the next name"
+        invite = Invite.objects.get()
+        assert invite.email == self.ADDRESS
+        assert invite.created_by == self.librarian, "somebody has to have asked for this"
+        message = mail.outbox[0]
+        assert message.to == [self.ADDRESS]
+        assert message.from_email == settings.DEFAULT_FROM_EMAIL
+        assert message.subject == message.subject.strip(), "the subject template's newline is stripped"
+
+    def test_the_page_says_the_invitation_went_out(self):
+        """Nothing else on this screen tells a librarian whether mail left, and a relay that
+        is down would otherwise look exactly like one that is not."""
+        self.client.force_login(self.librarian)
+        response = self.client.post(self.url, {"email": self.ADDRESS}, follow=True)
+        assert "Invited donatello@example.com" in response.content.decode()
+
+    def test_the_link_in_the_email_finishes_the_membership(self):
+        """The sender and the page have to agree about the link or nobody ever joins. Whatever
+        the email actually says is what a stranger gets, so the token is read out of it."""
+        self.client.force_login(self.librarian)
+        self.post()
+        token = re.search(r"/accounts/invite/(\S+)/", mail.outbox[0].body).group(1)
+        response = self.client.post(
+            reverse("users:invite-complete", args=[token]),
+            {"first_name": "Donatello", "last_name": "Hamato", "password1": PASSWORD, "password2": PASSWORD},
+        )
+        assert response.status_code == 302
+        member = User.objects.get(email=self.ADDRESS)
+        assert member.has_usable_password()
+
+    def test_the_link_points_at_the_configured_site(self):
+        """Built from SITE_URL rather than the request, so reaching the site over a network
+        address cannot mail a link only that network can open. The trailing slash here is the
+        point as much as the host is."""
+        self.client.force_login(self.librarian)
+        with self.settings(SITE_URL="https://libraryeconomy.nyc/"):
+            self.post()
+        assert "https://libraryeconomy.nyc/accounts/invite/" in mail.outbox[0].body
+
+    def test_the_email_tells_them_when_the_link_lapses_in_the_library_s_zone(self):
+        """A date means nothing to the reader unless it is in their own calendar.
+
+        00:30 UTC on the 22nd is still the 21st in New York, so an email naming the 22nd would be a
+        small lie about when the link dies. The instant is crafted rather than left to now() because
+        the request-driven version of this test is green for nineteen hours a day and red for five,
+        which is how the first one I wrote got committed: the template's date filter localizes and
+        django.utils.formats.date_format does not, so the two sides only agree most of the time.
+        """
+        lapses = datetime(2026, 12, 22, 0, 30, tzinfo=UTC)
+        assert timezone.localtime(lapses).date() == date(2026, 12, 21), "this test needs the zones to disagree"
+        invite = Invite(email="donatello@example.com", expires_at=lapses)
+        with self.settings(TIME_ZONE="America/New_York"):
+            message = send_invitation(invite)
+        assert "December 21, 2026" in message.body
+        assert "December 22, 2026" not in message.body
+
+    def test_the_answer_goes_back_to_the_person_who_invited_them(self):
+        self.client.force_login(self.librarian)
+        self.post()
+        assert mail.outbox[0].reply_to == [self.librarian.email]
+        assert "Splinter" in mail.outbox[0].body
+
+    def test_an_existing_member_is_not_invited_again(self):
+        """Refused case-insensitively, because the email address is an identity: an account saved in
+        lowercase is still refused in capitals. That is CanonicalEmailField's get_prep_value
+        doing it, which is why the form does not lowercase anything itself."""
+        self.client.force_login(self.librarian)
+        response = self.client.post(self.url, {"email": "KARAI@Example.com"})
+        assert response.status_code == 200
+        assert Invite.objects.count() == 0
+        assert mail.outbox == []
+
+    def test_a_blank_email_sends_nothing(self):
+        self.client.force_login(self.librarian)
+        assert self.post(email="").status_code == 200
+        assert Invite.objects.count() == 0
+        assert mail.outbox == []
+
+    def test_an_invitation_with_no_sender_still_arrives_and_names_nobody(self):
+        """The screen always records who sent it, so this row only comes from the shell or a
+        future importer. send_invitation is called directly because nothing else can produce it,
+        and the two things a senderless invitation must get right are the greeting that does not
+        name a person and the absence of a Reply-To that would point at nobody."""
+        invite = Invite(email="donatello@example.com", expires_at=timezone.now() + timedelta(days=1))
+        message = send_invitation(invite)
+        # EmailMessage normalizes a missing Reply-To to [], never None, so the assertion that
+        # matters is the one about the header a recipient's client will actually see.
+        assert not message.reply_to
+        assert "Reply-To" not in message.message()
+        assert "You are invited to join" in message.body
+        assert "invited you to join" not in message.body

@@ -1,18 +1,54 @@
-"""Views for people who are not signed in yet.
+"""Views for the people who use the app.
 
-Today that is the invitation completion page. A settings page for a signed-in member would
-come here as well, with its form beside it.
+InviteCompleteView is for somebody with no account yet, since completing it is how you get one.
+InviteSendView is the other direction, and the only screen in the app that asks what role you
+hold before it answers.
 """
 
+from django.contrib import messages
 from django.contrib.auth import login as auth_login
+from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.db import transaction
 from django.http import Http404
 from django.urls import reverse_lazy
 from django.utils import timezone
 from django.views.generic.edit import FormView
 
-from .forms import InviteCompletionForm
+from .forms import InviteCompletionForm, InviteForm
+from .mail import send_invitation
 from .models import Invite
+
+
+class InviteSendView(LoginRequiredMixin, UserPassesTestMixin, FormView):
+    """A librarian invites one email address and the library sends the mail.
+
+    The library decides who joins, so this is the screen a member must not be able to use to hand
+    out membership. It is also why the role exists.
+    """
+
+    template_name = "users/invite_send.html"
+    form_class = InviteForm
+    success_url = reverse_lazy("users:invite-send")
+
+    def test_func(self):
+        """Librarians only, and the two refusals are different on purpose.
+
+        An anonymous visitor is redirected to sign in and a signed-in member gets a 403, both
+        because handle_no_permission reads request.user.is_authenticated itself. Setting
+        raise_exception here would give a stranger a 403 where they need a login page.
+        """
+        return self.request.user.is_librarian
+
+    def form_valid(self, form):
+        """Record the invitation, then send the mail to that email address.
+
+        The row exists whether or not the mail does, so a relay that is down costs a retry from
+        this screen rather than an invitation nobody can ever issue again.
+        """
+        invite = Invite.objects.create_for(form.cleaned_data["email"], created_by=self.request.user)
+        send_invitation(invite)
+        messages.success(self.request, f"Invited {invite.email}.")
+        return super().form_valid(form)
 
 
 class InviteCompleteView(FormView):
@@ -35,7 +71,7 @@ class InviteCompleteView(FormView):
         return invite
 
     def get_form_kwargs(self):
-        """The form gets the invitation, because the address is not the visitor's to supply."""
+        """The form gets the invitation, because the email address is not the visitor's to supply."""
         kwargs = super().get_form_kwargs()
         kwargs["invite"] = self.get_invite()
         return kwargs
