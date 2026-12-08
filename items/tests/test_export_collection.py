@@ -74,7 +74,7 @@ class ExportTests(TestCase):
     def setUpTestData(cls):
         cls.raphael = User.objects.create(first_name="Raphael", last_name="Hamato", email="raphael@example.com")
         cls.hector = User.objects.create(first_name="Héctor", last_name="Vega", email="hector@example.com")
-        cls.borrower = User.objects.create(first_name="Casey", last_name="Boyd", email="casey@example.com")
+        cls.borrower = User.objects.create(first_name="Casey", last_name="Jones", email="casey@example.com")
         cls.drill_type = ItemType.objects.create(name="Cordless drill", category=ItemType.Categories.TOOLS)
         cls.mixer_type = ItemType.objects.create(name="Stand mixer", category=ItemType.Categories.KITCHEN)
         cls.crate_type = ItemType.objects.create(name="Dog crate", category=ItemType.Categories.ANIMAL)
@@ -154,6 +154,12 @@ class ExportTests(TestCase):
         `import_collection` will read as retire rather than delete."""
         rows, _ = export_rows()
         assert {row[8] for row in rows[1:]} == {"yes"}
+
+    def test_a_retired_item_exports_keep_no(self):
+        """The mirror runs both ways: `no` on the sheet is `retired` in the database, so writing
+        `yes` back over there and importing it is how an item comes back into the collection."""
+        retired = Item.objects.create(name="Curling iron", item_type=self.mixer_type, retired=True)
+        assert self.row_for(retired)[8] == "no"
 
     def test_items_that_cannot_be_borrowed_are_still_on_the_sheet(self):
         """The review covers the whole collection, not the borrowable part of it."""

@@ -250,3 +250,33 @@ class CatalogOrderingTests(TestCase):
             ("Drill", "tool"),
             ("Wheelchair", "medi"),
         ]
+
+
+class RetirementTests(TestCase):
+    """What it means for the group to vote something out of the collection."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.tool = ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
+
+    def item(self, **overrides):
+        defaults = {"name": "Cordless drill", "item_type": self.tool}
+        defaults.update(overrides)
+        return Item.objects.create(**defaults)
+
+    def test_a_retired_item_is_never_available(self):
+        """Without this it keeps offering itself to members after the meeting said no."""
+        assert self.item(retired=True).get_availability_status() == Item.Availability.UNAVAILABLE
+
+    def test_the_three_conditions_are_independent_columns(self):
+        """Retired is a decision, in_circulation is where the thing physically is, needs_repair
+        is its condition. A broken thing voted out and left for someone to fix is a real state."""
+        item = self.item(retired=True, in_circulation=True, needs_repair=True)
+        assert (item.retired, item.in_circulation, item.needs_repair) == (True, True, True)
+
+    def test_retiring_sets_nothing_else(self):
+        """A retired item can still be physically here. Availability hides it either way, so
+        there is no reason to overwrite a fact about where the thing is with a decision."""
+        item = self.item(retired=True)
+        assert item.in_circulation is True
+        assert item.needs_repair is False

@@ -36,12 +36,8 @@ HEADERS = (
     "loan_count (read-only)",
 )
 
-# Nothing retires itself: a librarian writes "no" here by hand, after the meeting decides to.
-# `import_collection` reads it as retire rather than delete, so the review stays auditable.
-KEEP = "yes"
 
-
-def yes_no(value):
+def yes_or_no(value):
     """The sheet says yes and no, because a person types it."""
     return "yes" if value else "no"
 
@@ -58,9 +54,10 @@ def review_row(item):
         item.description,
         holder.email if holder else "",
         bottomliner.email if bottomliner else "",
-        yes_no(item.in_circulation),
-        KEEP,
-        yes_no(item.needs_repair),
+        yes_or_no(item.in_circulation),
+        # The sheet's mirror of retired. `import_collection` reads a no as retire, not delete.
+        yes_or_no(not item.retired),
+        yes_or_no(item.needs_repair),
         item.notes,
         holder.get_full_name() if holder else "",
         bottomliner.get_full_name() if bottomliner else "",

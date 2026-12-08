@@ -13,12 +13,13 @@ class ItemIndexView(TemplateView):
 
 
 class ItemListView(ListView):
-    """The whole collection, narrowed by ?q= against the item name when one is given."""
+    """What the collection still holds, narrowed by ?q= against the item name when one is given."""
 
     model = Item
 
     def get_queryset(self):
-        queryset = super().get_queryset()
+        """A retired item is not something a member can ask for, so it never reaches this page."""
+        queryset = super().get_queryset().filter(retired=False)
 
         q = self.request.GET.get("q")
         if q:

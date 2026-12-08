@@ -73,6 +73,7 @@ class Item(models.Model):
     last_exchanged = models.DateTimeField(null=True, blank=True)
     needs_repair = models.BooleanField(default=False)
     in_circulation = models.BooleanField(default=True)
+    retired = models.BooleanField(default=False)
     max_loan_duration = models.IntegerField(null=True, blank=True)
 
     # Relational fields
@@ -109,10 +110,10 @@ class Item(models.Model):
 
     def get_availability_status(self):
         """
-        Returns whether or not this item is available: it has to be physically here,
-        in working order, and not out on a loan today.
+        Returns whether or not this item is available: it has to be in the collection,
+        physically here, in working order, and not out on a loan today.
         """
-        if not self.in_circulation or self.needs_repair:
+        if self.retired or not self.in_circulation or self.needs_repair:
             return self.Availability.UNAVAILABLE
 
         for loan in self.loans.not_completed():
