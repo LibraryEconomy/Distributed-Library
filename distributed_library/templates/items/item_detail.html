@@ -6,7 +6,7 @@
   <ul>
       <li>
         <p><strong>Current holder:</strong> {{ item.current_holder|default:"nobody yet" }}</p>
-        <p><strong>Availability:</strong> {{ item.get_availability_status.label }}</p>
+        <p><strong>Availability:</strong> {{ item.get_availability_status.label }}{% with reason=item.get_unavailability_reason %}{% if reason %} — {{ reason }}{% endif %}{% endwith %}</p>
       </li>
   </ul>
   <br>

@@ -4,12 +4,14 @@ Most of these use SimpleTestCase, which forbids database access, so they can run
 before there is a database to talk to. Anything needing rows goes in a TestCase.
 """
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
+from itertools import product
 from unittest import mock
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
 
 from items.models import Item, ItemType
 from loans.models import Loan
@@ -260,6 +262,78 @@ class ReviewQueryTests(SimpleTestCase):
         grouped query with no ``ORDER BY`` returns rows in whatever order it likes. Asserted on the
         compiled query because the export test that checks row order is not proof of it."""
         assert "ORDER BY" in str(Item.objects.for_review().query)
+
+
+class UnavailabilityReasonTests(TestCase):
+    """The sentence beside the status, and the rule that the two agree."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.tool = ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
+        cls.holder = User.objects.create(first_name="April", last_name="O'Neil", email="april@example.com")
+        cls.borrower = User.objects.create(first_name="Casey", last_name="Jones", email="casey@example.com")
+
+    def item(self, **overrides):
+        borrowed = overrides.pop("borrowed", False)
+        defaults = {"name": "Cordless drill", "item_type": self.tool, "current_holder": self.holder}
+        defaults.update(overrides)
+        item = Item.objects.create(**defaults)
+        if borrowed:
+            today = timezone.localdate()
+            Loan.objects.create(
+                item=item,
+                from_member=self.holder,
+                to_member=self.borrower,
+                start_date=today,
+                end_date=today,
+            )
+        return item
+
+    def reason_for(self, **overrides):
+        return self.item(**overrides).get_unavailability_reason()
+
+    def test_an_item_that_can_be_borrowed_gives_no_reason(self):
+        assert self.reason_for() is None
+
+    def test_a_broken_item_says_so_rather_than_just_unavailable(self):
+        """The reason this exists. A member with the skills to fix a steamer cannot use the word
+        Unavailable to find one, and the flag had no reader anywhere outside the model."""
+        assert self.reason_for(needs_repair=True) == "needs repair"
+
+    def test_a_retired_item_says_the_group_let_it_go(self):
+        assert self.reason_for(retired=True) == "no longer in the collection"
+
+    def test_an_item_that_is_not_here_says_that(self):
+        assert self.reason_for(in_circulation=False) == "out of circulation"
+
+    def test_an_item_out_today_says_that(self):
+        assert self.reason_for(borrowed=True) == "on loan"
+
+    def test_a_loan_that_does_not_cover_today_is_not_a_reason(self):
+        """Yesterday's loan is history, not an obstacle, and nothing marks it complete."""
+        yesterday = timezone.localdate() - timedelta(days=1)
+        item = self.item()
+        Loan.objects.create(
+            item=item,
+            from_member=self.holder,
+            to_member=self.borrower,
+            start_date=yesterday,
+            end_date=yesterday,
+        )
+        assert item.get_unavailability_reason() is None
+
+    def test_the_most_decisive_condition_is_the_one_shown(self):
+        """Voted out is the group's answer, so it wins over the item's condition."""
+        assert self.reason_for(retired=True, needs_repair=True) == "no longer in the collection"
+
+    def test_the_status_and_the_reason_never_disagree(self):
+        """Status is derived from the reason, so this asserts the derivation over
+        every combination of the four conditions rather than trusting it."""
+        for retired, here, working, borrowed in product((False, True), repeat=4):
+            with self.subTest(retired=retired, in_circulation=here, needs_repair=working, borrowed=borrowed):
+                item = self.item(retired=retired, in_circulation=here, needs_repair=working, borrowed=borrowed)
+                unavailable = item.get_availability_status() == Item.Availability.UNAVAILABLE
+                assert unavailable is (item.get_unavailability_reason() is not None)
 
 
 class RetirementTests(TestCase):

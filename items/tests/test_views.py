@@ -41,6 +41,24 @@ class ItemDetailTests(TestCase):
         what they would otherwise say out loud at a meeting."""
         assert "Often borrowed alongside" not in self.body()
 
+    def test_a_broken_item_says_why_it_is_unavailable(self):
+        """The word Available or Unavailable alone cannot tell a member anything they can act on."""
+        broken = Item.objects.create(
+            name="Steamer",
+            item_type=ItemType.objects.create(name="Steamer", category=ItemType.Categories.GARDENING),
+            current_holder=self.item.current_holder,
+            needs_repair=True,
+        )
+        response = self.client.get(broken.get_absolute_url())
+        assert response.status_code == 200
+        body = response.content.decode()
+        assert "Unavailable" in body
+        assert "needs repair" in body
+
+    def test_a_borrowable_item_is_not_annotated(self):
+        """An empty reason adds nothing, so the page of a thing you can borrow reads plainly."""
+        assert "needs repair" not in self.body()
+
 
 class CatalogListTests(TestCase):
     """The page a newcomer judges the whole library by."""
@@ -48,8 +66,10 @@ class CatalogListTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.tool = ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
+        mixer = ItemType.objects.create(name="Stand mixer", category=ItemType.Categories.KITCHEN)
         Item.objects.create(name="Cordless drill", item_type=cls.tool)
         Item.objects.create(name="Broken curling iron", item_type=cls.tool, retired=True)
+        Item.objects.create(name="Stand mixer", item_type=mixer, needs_repair=True)
 
     def body(self, **query):
         response = self.client.get(reverse("items:inventory"), query)
@@ -68,3 +88,19 @@ class CatalogListTests(TestCase):
 
     def test_searching_still_finds_what_the_library_kept(self):
         assert "Cordless drill" in self.body(q="drill")
+
+    def test_a_broken_item_stays_listed_and_says_what_is_wrong(self):
+        """Hide the gone-for-good but keep the fixable findable and marked,
+        because the member browsing who could repair it is the one the flag exists for.
+        Unavailable on its own cannot make that distinction."""
+        body = self.body()
+        assert "Stand mixer" in body
+        assert "needs repair" in body
+
+    def test_the_annotation_travels_with_its_own_row(self):
+        """Three items, one broken. An annotation printed on every row is decoration that teaches
+        members to ignore it."""
+        assert self.body().count("needs repair") == 1
+
+    def test_search_finds_the_broken_one_too(self):
+        assert "Stand mixer" in self.body(q="mixer")

@@ -113,23 +113,37 @@ class Item(models.Model):
         """
         return self.current_holder is not None
 
+    def get_unavailability_reason(self):
+        """Why the item cannot be borrowed, or None if it can.
+
+        The status stays a yes or a no and this is the sentence beside it, so that a member who could
+        fix something can tell a broken steamer from one that is simply upstate with somebody. Ordered
+        most-decisive first: an item the group has voted out is out whatever else is true of it.
+        """
+        if self.retired:
+            return "no longer in the collection"
+        if self.needs_repair:
+            return "needs repair"
+        if not self.in_circulation:
+            return "out of circulation"
+
+        for loan in self.loans.not_completed():
+            # localdate(), not date.today(): "today" means today in the library's own zone.
+            if loan.start_date <= timezone.localdate() <= loan.end_date:
+                return "on loan"
+
+        return None
+
     def get_availability_status(self):
         """
         Returns whether or not this item is available: it has to be in the collection,
         physically here, in working order, and not out on a loan today.
+
+        Computed from the reason rather than alongside it, so the word and the sentence under
+        it cannot disagree.
         """
-        if self.retired or not self.in_circulation or self.needs_repair:
+        if self.get_unavailability_reason() is not None:
             return self.Availability.UNAVAILABLE
-
-        for loan in self.loans.not_completed():
-            start_date = loan.start_date
-            end_date = loan.end_date
-
-            # localdate() rather than date.today(): "today" has to mean today in
-            # the library's own zone, and date.today() only tracks that as a side
-            # effect of django.setup() rewriting the process time zone.
-            if start_date <= timezone.localdate() <= end_date:
-                return self.Availability.UNAVAILABLE
 
         return self.Availability.AVAILABLE
 
