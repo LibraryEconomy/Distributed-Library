@@ -17,6 +17,9 @@ The rules the sheet depends on, all of them restated in the messages this comman
   than by one rule. Text is cleared, because the sheet is what a librarian edits. A flag is left
   alone, because the export always writes a word and a blank means somebody deleted it. A holder
   address is left alone, because the export writes blank when there is no holder.
+
+* ``name`` is required on every row, but on an existing item it identifies the row rather than
+  restating the title. Fixing a typo in that column changes nothing.
 """
 
 import csv
@@ -42,7 +45,7 @@ IMPORTED = (
     "needs_repair",
     "notes",
 )
-# Present so two identically-named rows can be told apart. Read by nobody.
+# Read so the unknown-column warning stays quiet about the four the export adds. Never written.
 IGNORED = ("current_holder_name", "bottomliner_name", "last_exchanged", "loan_count")
 
 CATEGORY_CODES = {label: code for code, label in ItemType.Categories.choices}
@@ -62,11 +65,15 @@ def column_name(header):
 
 
 def yes_or_no(value, *, number, column):
-    """The sheet says yes and no. Anything else is a row error rather than a guess at intent."""
+    """The sheet says yes and no. Anything else is a row error rather than a guess at intent.
+
+    ``true`` and ``false`` are accepted because a spreadsheet coerces the column to booleans and
+    writes them. Single letters are not, and the refusal says what to type instead.
+    """
     text = (value or "").strip().lower()
-    if text in {"yes", "y", "true"}:
+    if text in {"yes", "true"}:
         return True
-    if text in {"no", "n", "false"}:
+    if text in {"no", "false"}:
         return False
     raise RowError(f"row {number}: {column} says {value!r}; the sheet wants yes or no")
 
@@ -127,7 +134,7 @@ def target_item(identifier, *, number):
     """The item this row is about, or ``None`` when the row is offering something new."""
     if not identifier:
         return None
-    if not identifier.isdigit():
+    if not identifier.isdecimal():
         raise RowError(f"row {number}: id {identifier!r} is not a number. The id column is written by the export.")
     item = Item.objects.filter(pk=int(identifier)).first()
     if item is None:
@@ -242,12 +249,18 @@ class Command(BaseCommand):
             if report.errors or options["dry_run"]:
                 transaction.set_rollback(True)
 
+        # Chosen once, so a dry run never announces in the past tense a thing it has rolled back.
+        if options["dry_run"]:
+            create_verb, write_verb = "would create", "would write"
+        else:
+            create_verb, write_verb = "created", "wrote"
+
         for warning in report.warnings:
             self.stdout.write(self.style.WARNING(warning))
         for message in report.skipped:
             self.stdout.write(message)
         for message in report.created_types:
-            self.stdout.write(self.style.WARNING(f"created the item type {message}"))
+            self.stdout.write(self.style.WARNING(f"{create_verb} the item type {message}"))
         for error in report.errors:
             self.stdout.write(self.style.ERROR(error))
 
@@ -259,7 +272,8 @@ class Command(BaseCommand):
 
         total = report.created + report.updated
         items = "item" if total == 1 else "items"
-        verb = "would write" if options["dry_run"] else "wrote"
         self.stdout.write(
-            self.style.SUCCESS(f"{verb} {total} {items} ({report.created} new, {report.updated} updated) from {sheet}.")
+            self.style.SUCCESS(
+                f"{write_verb} {total} {items} ({report.created} new, {report.updated} updated) from {sheet}."
+            )
         )

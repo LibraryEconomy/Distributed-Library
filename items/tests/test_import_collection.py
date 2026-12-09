@@ -249,6 +249,14 @@ class IdTests(SheetTestCase):
         assert "9999" in output and "not in the catalog" in output
         assert Item.objects.count() == 3
 
+    def test_an_id_a_spreadsheet_pasted_as_a_superscript_is_refused_in_a_sentence(self):
+        """``isdigit`` admits characters ``int()`` refuses, and a spreadsheet pastes exactly those back.
+        Uncaught, the librarian reads a traceback instead of the sentence two lines below it."""
+        output, error = import_text(sheet_text({"id": "1²", "name": "Cordless drill"}))
+        assert error is not None
+        assert "not a number" in output
+        assert Item.objects.count() == 3
+
     def test_the_row_number_counts_the_header_and_the_rows_before_it(self):
         output, error = import_text(
             sheet_text(
@@ -466,11 +474,23 @@ class KeepTests(SheetTestCase):
         assert "wants yes or no" in output
         assert Item.objects.get(pk=self.drill.pk).retired is False
 
-    def test_keep_is_case_insensitive_and_tolerates_y_and_n(self):
-        """The export writes yes and no, but the column is the one a person types into."""
+    def test_keep_tolerates_case_and_space_but_not_abbreviations(self):
+        """The export writes yes and no, but this is the column a person types into. Case and stray
+        spaces are forgiven, and so is a spreadsheet that coerced the column to booleans. A single
+        letter is not, and the refusal says what to type instead."""
         _, error = import_text(sheet_text({"id": str(self.drill.pk), "name": "Cordless drill", "keep": " NO "}))
         assert error is None
         assert Item.objects.get(pk=self.drill.pk).retired is True
+
+        _, error = import_text(sheet_text({"id": str(self.drill.pk), "name": "Cordless drill", "keep": "TRUE"}))
+        assert error is None
+        assert Item.objects.get(pk=self.drill.pk).retired is False
+
+        output, error = import_text(sheet_text({"id": str(self.drill.pk), "name": "Cordless drill", "keep": "y"}))
+        assert error is not None
+        assert "wants yes or no" in output
+        # A refused value writes nothing, so this is still what the row above wrote.
+        assert Item.objects.get(pk=self.drill.pk).retired is False
 
 
 class CellTests(SheetTestCase):
@@ -526,6 +546,14 @@ class CellTests(SheetTestCase):
         _, error = import_text(sheet_text({"id": str(self.mixer.pk), "name": "Stand mixer", "in_circulation": "yes"}))
         assert error is None
         assert Item.objects.get(pk=self.mixer.pk).in_circulation is True
+
+    def test_a_name_on_an_existing_row_is_not_a_rename(self):
+        """The name identifies the row, so fixing a typo in that column changes nothing. Pinned because
+        the alternative was silence. If the group decides the sheet may rename, this is the test to
+        change, and the duplicate-name warning on the create path has to start running here too."""
+        _, error = import_text(sheet_text({"id": str(self.drill.pk), "name": "Cordless drill (the good one)"}))
+        assert error is None
+        assert Item.objects.get(pk=self.drill.pk).name == "Cordless drill"
 
     def test_the_read_only_columns_are_ignored(self):
         """They exist so two identically-named rows can be told apart in the sheet."""
@@ -595,6 +623,17 @@ class DryRunTests(SheetTestCase):
         assert error is None
         assert catalog() == before
         assert "would write 1 item (0 new, 1 updated)" in output
+
+    def test_a_dry_run_describes_a_type_it_would_create_in_the_future_tense(self):
+        """The item type is rolled back with everything else, so "created the item type" tells the
+        meeting something already happened. The summary got the tense right and the type line did not."""
+        output, error = import_text(
+            sheet_text({"name": "Soldering iron", "item_type": "Soldering iron", "category": "Home & Gardening"}),
+            dry_run=True,
+        )
+        assert error is None
+        assert "would create the item type Soldering iron" in output
+        assert not ItemType.objects.filter(name="Soldering iron").exists()
 
     def test_a_dry_run_still_reports_the_rows_that_would_fail(self):
         output, error = import_text(
