@@ -34,7 +34,21 @@ There is no page at `/` yet. `/items/` is a landing page — a heading, a search
 but no list of items — and `/items/inventory/` is the catalog; add `?q=chair` to search it.
 `/admin/` is the admin site, which the superuser you just created can sign into.
 
-The collection starts empty. Create an `ItemType` and an `Item` in the admin, then reload the catalog.
+The collection starts empty. For a couple of items, create an `ItemType` and an `Item` in the admin and
+reload the catalog. For the whole collection at once, use the **collection review sheet**:
+
+```bash
+uv run python manage.py export_collection collection.csv   # the CSV you edit
+
+# open collection.csv in any spreadsheet application and fill it in
+uv run python manage.py import_collection collection.csv --dry-run
+uv run python manage.py import_collection collection.csv
+```
+
+The export writes the columns and the instructions inside them, so edit the sheet it wrote rather than
+writing one by hand — the `id` column is how a row finds the item it describes. Nothing is written to the database
+unless every row is sound, and `--dry-run` reports what would happen without writing it. Deleting a row from the
+sheet deletes nothing: `keep=no` sets an item as `retired` and is how an item leaves the collection.
 
 ## Configuration
 
@@ -57,7 +71,8 @@ Here are the ones that matter most:
 
 ## The tasks
 
-Everything runs through `uv run invoke <task>`. Those tools are dev extras, installed by the
+Development tasks run through `uv run invoke <task>`. Operational commands like the collection review
+above run through `uv run python manage.py`. Those tools are dev extras, installed by the
 `uv sync --all-extras` above — `uv run` on its own only keeps the runtime dependencies in sync:
 
 | Task | Does |

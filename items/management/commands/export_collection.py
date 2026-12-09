@@ -20,7 +20,7 @@ from items.models import Item
 HEADERS = (
     "id (blank = new item; never typed)",
     "name (required)",
-    "item_type (the name, not the four-character code)",
+    "item_type (the name)",
     "category (the label, not the four-character code)",
     "description (what members read)",
     "current_holder_email (must be a member's address)",
@@ -68,13 +68,14 @@ def review_row(item):
 class Command(BaseCommand):
     """``manage.py export_collection``."""
 
-    help = "Write the catalog as the CSV the collection review is done in, to standard output or --output."
+    help = "Write the catalog as the CSV the collection review is done in, to standard output or a file."
 
     def add_arguments(self, parser):
         parser.add_argument(
-            "--output",
+            "sheet",
+            nargs="?",
             type=Path,
-            help="Write to this file instead of standard output. UTF-8, no byte-order mark.",
+            help="Write to this file rather than standard output. UTF-8, no byte-order mark.",
         )
 
     def handle(self, *args, **options):
@@ -86,13 +87,13 @@ class Command(BaseCommand):
         writer.writerows(rows)
         text = buffer.getvalue()
 
-        output = options["output"]
-        if output is None:
+        sheet = options["sheet"]
+        if sheet is None:
             self.stdout.write(text, ending="")
             return
 
         try:
-            output.write_text(text, encoding="utf-8")
+            sheet.write_text(text, encoding="utf-8")
         except OSError as error:
-            raise CommandError(f"Could not write {output}: {error}") from error
-        self.stdout.write(self.style.SUCCESS(f"Wrote {len(rows)} items to {output}."))
+            raise CommandError(f"Could not write {sheet}: {error}") from error
+        self.stdout.write(self.style.SUCCESS(f"Wrote {len(rows)} items to {sheet}."))

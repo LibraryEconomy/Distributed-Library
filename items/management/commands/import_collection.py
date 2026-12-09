@@ -112,7 +112,7 @@ def item_type_for(name, category_label, *, number, report):
     code = category_code(category_label, number=number)
     item_type, created = ItemType.objects.get_or_create(name=name.strip(), category=code)
     if created:
-        report.created_types.append(f"{item_type.name} ({item_type.category})")
+        report.created_types.append(str(item_type))
     return item_type
 
 

@@ -44,7 +44,8 @@ class ItemTypeTests(SimpleTestCase):
     """A name and a category, which together are the vocabulary."""
 
     def test_str_names_and_categorizes(self):
-        assert str(ItemType(name="Drill", category="tool")) == "Drill (tool)"
+        """The parenthetical disambiguates the two Routers, and says it in words."""
+        assert str(ItemType(name="Drill", category="tool")) == "Drill (Building/Power tools)"
 
     def test_categories_cover_the_faq_examples(self):
         """The FAQ advertises kitchen appliances and tools; keep those categories alive."""

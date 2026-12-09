@@ -332,7 +332,7 @@ class ItemTypeTests(SheetTestCase):
         )
         assert error is None
         assert ItemType.objects.filter(name="Pressure cooker", category="kchn").exists()
-        assert "created the item type Pressure cooker (kchn)" in output
+        assert "created the item type Pressure cooker (Kitchen)" in output
 
     def test_a_type_the_catalog_already_has_is_reused_not_duplicated(self):
         """Two rows naming one type are two items over one vocabulary row, which is the constraint

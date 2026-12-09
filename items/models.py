@@ -40,8 +40,8 @@ class ItemType(models.Model):
         unique_together = (("name", "category"),)
 
     def __str__(self):
-        """How this reads in an admin dropdown. Prints the stored code, not the label."""
-        return f"{self.name} ({self.category})"
+        """How this reads to a person, in an admin dropdown, or a command's report."""
+        return f"{self.name} ({self.get_category_display()})"
 
 
 class Item(models.Model):

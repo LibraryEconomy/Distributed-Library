@@ -42,7 +42,7 @@ class HeaderTests(SimpleTestCase):
         assert HEADERS == (
             "id (blank = new item; never typed)",
             "name (required)",
-            "item_type (the name, not the four-character code)",
+            "item_type (the name)",
             "category (the label, not the four-character code)",
             "description (what members read)",
             "current_holder_email (must be a member's address)",
@@ -141,7 +141,7 @@ class ExportTests(TestCase):
         assert "kchn" not in export_text()
 
     def test_the_item_type_is_the_name_without_the_admin_label(self):
-        """ItemType.__str__ renders "Cordless drill (tool)"; the sheet is for a person."""
+        """The sheet carries the bare name, not the ``Name (Category)`` an admin dropdown shows."""
         assert self.row_for(self.drill)[2] == "Cordless drill"
         assert "(tool)" not in export_text()
 
@@ -228,16 +228,16 @@ class OutputFileTests(TestCase):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "collection-review.csv"
             out = io.StringIO()
-            call_command("export_collection", "--output", str(target), stdout=out)
+            call_command("export_collection", str(target), stdout=out)
             assert target.read_text(encoding="utf-8") == export_text()
             assert "Wrote 1 items to" in out.getvalue()
 
     def test_a_nonexistent_directory_is_reported_rather_than_raised(self):
-        """A librarian pointing --output at a path they have not made deserves a sentence."""
+        """A librarian pointing the path at a directory they have not made deserves a sentence."""
         with tempfile.TemporaryDirectory() as directory:
             missing = Path(directory) / "sheets" / "collection-review.csv"
             with self.assertRaises(CommandError) as captured:
-                call_command("export_collection", "--output", str(missing), stdout=io.StringIO())
+                call_command("export_collection", str(missing), stdout=io.StringIO())
         assert "Could not write" in str(captured.exception)
 
     def test_the_file_is_utf_8_so_an_accented_name_reads_back(self):
@@ -245,5 +245,5 @@ class OutputFileTests(TestCase):
         self.wheelchair.save()
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "collection-review.csv"
-            call_command("export_collection", "--output", str(target), stdout=io.StringIO())
+            call_command("export_collection", str(target), stdout=io.StringIO())
             assert "Héctor" in target.read_text(encoding="utf-8")
