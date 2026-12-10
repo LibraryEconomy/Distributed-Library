@@ -5,7 +5,6 @@ is the only place a status code leaking into prose, or a librarian's note reachi
 stranger, would actually be noticed.
 """
 
-from django.core.exceptions import ImproperlyConfigured
 from django.test import TestCase
 from django.urls import reverse
 
@@ -146,17 +145,12 @@ class ItemEditGateTests(TestCase):
         for url in self.urls():
             assert self.client.post(url, {"name": "Renamed by a member"}).status_code == 403
 
-    def test_a_librarian_reaches_the_create_page(self):
-        """Proves the gate admits rather than refusing everyone, which the two refusals above
-        cannot tell apart from a gate that refuses everybody."""
+    def test_a_librarian_reaches_both_pages(self):
+        """Proves the gate admits rather than refusing everyone, which the refusals above cannot
+        tell apart from a gate that refuses everybody."""
         self.client.force_login(self.librarian)
-        assert self.client.get(reverse("items:create")).status_code == 200
-
-    def test_the_update_page_still_has_no_form(self):
-        """The gate admits a librarian and the view then fails on the form the next commit brings."""
-        self.client.force_login(self.librarian)
-        with self.assertRaises(ImproperlyConfigured):
-            self.client.get(reverse("items:update", args=[self.item.pk]))
+        for url in self.urls():
+            assert self.client.get(url).status_code == 200
 
 
 class ItemCreateTests(TestCase):
@@ -195,12 +189,20 @@ class ItemCreateTests(TestCase):
         assert item.retired is False
 
     def test_the_form_offers_the_catalog_fields_and_nothing_else(self):
-        """Custody, the exchange date, the deposit tier and retirement are not on this form. A
-        librarian who could type a holder would be recording an exchange that never went through
-        the app, which is the record the whole project exists to keep."""
+        """Custody, the exchange date and the deposit tier are not on this form. A librarian who
+        could type a holder would be recording an exchange that never went through the app, which is
+        the record the whole project exists to keep."""
         self.client.force_login(self.librarian)
         fields = set(self.client.get(reverse("items:create")).context["form"].fields)
-        assert fields == {"name", "description", "notes", "item_type", "in_circulation", "needs_repair"}
+        assert fields == {
+            "name",
+            "description",
+            "notes",
+            "item_type",
+            "in_circulation",
+            "needs_repair",
+            "retired",
+        }
 
     def test_a_member_posting_creates_no_item(self):
         """The page is not linked for a member, and hiding a link is not the protection."""
@@ -213,3 +215,81 @@ class ItemCreateTests(TestCase):
         self.client.force_login(self.librarian)
         assert self.post(name="").status_code == 200
         assert Item.objects.count() == 0
+
+
+class ItemUpdateTests(TestCase):
+    """Correcting an entry, and the two links that lead to the librarian's pages."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.type = ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
+        cls.holder = User.objects.create_user("raphael@example.com")
+        cls.item = Item.objects.create(
+            name="Cordless drill",
+            item_type=cls.type,
+            current_holder=cls.holder,
+            description="Two batteries and a charger.",
+        )
+        cls.librarian = User.objects.create_user("splinter@example.com", role=User.Roles.LIBRARIAN)
+        cls.member = User.objects.create_user("karai@example.com")
+
+    def post(self, **overrides):
+        data = {
+            "name": "Cordless drill",
+            "description": "Two batteries and a charger.",
+            "notes": "Travels with the digital level.",
+            "item_type": self.type.pk,
+            "in_circulation": "on",
+        }
+        data.update(overrides)
+        return self.client.post(reverse("items:update", args=[self.item.pk]), data)
+
+    def test_a_librarian_corrects_an_entry(self):
+        """Only what the form shows moves. Custody is not on the form, so an edit cannot hand the
+        item to somebody who never agreed to hold it."""
+        self.client.force_login(self.librarian)
+        response = self.post(name="DeWalt cordless drill")
+        self.item.refresh_from_db()
+        assert response.status_code == 302
+        assert response.url == self.item.get_absolute_url()
+        assert self.item.name == "DeWalt cordless drill"
+        assert self.item.notes == "Travels with the digital level."
+        assert self.item.current_holder_id == self.holder.pk
+
+    def test_a_librarian_retires_a_thing_the_group_voted_out(self):
+        """The meeting decides and the sheet records, but the page has to be able to say what the
+        sheet already knows."""
+        self.client.force_login(self.librarian)
+        assert self.post(retired="on").status_code == 302
+        self.item.refresh_from_db()
+        assert self.item.retired is True
+        assert "Cordless drill" not in self.client.get(reverse("items:inventory")).content.decode()
+        # Hiding it from the catalog is the whole effect. A member holding a printed link still
+        # opens the page, which is why retiring is a flag and never a delete.
+        response = self.client.get(self.item.get_absolute_url())
+        assert response.status_code == 200
+        assert "Cordless drill" in response.content.decode()
+
+    def test_a_librarian_brings_a_wrongly_retired_item_back(self):
+        """Undoing a wrong retirement should not need admin access, which not every librarian has."""
+        Item.objects.filter(pk=self.item.pk).update(retired=True)
+        self.client.force_login(self.librarian)
+        assert self.post().status_code == 302
+        self.item.refresh_from_db()
+        assert self.item.retired is False
+        assert "Cordless drill" in self.client.get(reverse("items:inventory")).content.decode()
+
+    def test_a_librarian_is_offered_the_way_in(self):
+        """A gated page nobody can find is a spreadsheet again."""
+        self.client.force_login(self.librarian)
+        body = self.client.get(self.item.get_absolute_url()).content.decode()
+        assert "Add an item" in body
+        assert "Edit this item" in body
+
+    def test_a_member_is_not_offered_the_way_in(self):
+        """The gate refuses either way, so this is about distinguishing for a member
+        through a 403 that this page is for librarians."""
+        self.client.force_login(self.member)
+        body = self.client.get(self.item.get_absolute_url()).content.decode()
+        assert "Add an item" not in body
+        assert "Edit this item" not in body

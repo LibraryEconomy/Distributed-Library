@@ -19,5 +19,9 @@
   {% endfor %}
   <p><a href="{% url 'loans:create' item_id=item.id %}">Request to loan this item</a></p>
 
+  {% if user.is_librarian %}
+    <p><a href="{% url 'items:update' item.pk %}">Edit this item</a></p>
+  {% endif %}
+
 {% endblock %}
 

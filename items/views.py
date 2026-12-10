@@ -76,4 +76,7 @@ class ItemCreateView(LibrarianRequiredMixin, CreateView):
 
 
 class ItemUpdateView(LibrarianRequiredMixin, UpdateView):
+    """Corrects the catalog copy, with the same form as creating so custody stays out of reach here too."""
+
     model = Item
+    form_class = ItemForm
