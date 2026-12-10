@@ -1,7 +1,8 @@
 """Pages for browsing the catalog."""
 
-from django.contrib.auth.mixins import LoginRequiredMixin
 from django.views.generic import CreateView, DetailView, ListView, TemplateView, UpdateView
+
+from users.mixins import LibrarianRequiredMixin
 
 from .models import Item
 
@@ -65,9 +66,9 @@ class ItemLoansView(DetailView):
         return context
 
 
-class ItemCreateView(LoginRequiredMixin, CreateView):
+class ItemCreateView(LibrarianRequiredMixin, CreateView):
     model = Item
 
 
-class ItemUpdateView(LoginRequiredMixin, UpdateView):
+class ItemUpdateView(LibrarianRequiredMixin, UpdateView):
     model = Item

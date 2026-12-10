@@ -5,6 +5,7 @@ is the only place a status code leaking into prose, or a librarian's note reachi
 stranger, would actually be noticed.
 """
 
+from django.core.exceptions import ImproperlyConfigured
 from django.test import TestCase
 from django.urls import reverse
 
@@ -104,3 +105,53 @@ class CatalogListTests(TestCase):
 
     def test_search_finds_the_broken_one_too(self):
         assert "Stand mixer" in self.body(q="mixer")
+
+
+class ItemEditGateTests(TestCase):
+    """Who may reach the two pages that write to the catalog.
+
+    Neither view has a form yet, so a librarian who gets past the gate lands on an error rather
+    than a page. What is pinned here is the gate, which is the part deciding whether a member can
+    edit the collection at all.
+    """
+
+    routes = ("items:create", "items:update")
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.item = Item.objects.create(
+            name="Cordless drill",
+            item_type=ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS),
+        )
+        cls.librarian = User.objects.create_user("splinter@example.com", role=User.Roles.LIBRARIAN)
+        cls.member = User.objects.create_user("karai@example.com")
+
+    def urls(self):
+        return [reverse(name, args=[self.item.pk]) for name in self.routes]
+
+    def test_an_anonymous_visitor_is_sent_to_sign_in(self):
+        """Not a 403. Somebody with no account needs the login page, not a refusal."""
+        for url in self.urls():
+            response = self.client.get(url)
+            assert response.status_code == 302
+            assert response.url == f"{reverse('login')}?next={url}"
+
+    def test_a_signed_in_member_is_refused(self):
+        self.client.force_login(self.member)
+        for url in self.urls():
+            assert self.client.get(url).status_code == 403
+
+    def test_a_member_posting_changes_nothing(self):
+        """The pages are not linked from anywhere, and hiding a link is not the protection."""
+        self.client.force_login(self.member)
+        for url in self.urls():
+            assert self.client.post(url, {"name": "Renamed by a member"}).status_code == 403
+        assert Item.objects.get(pk=self.item.pk).name == "Cordless drill"
+
+    def test_a_librarian_gets_past_the_gate(self):
+        """Proves the gate admits rather than refusing everyone. The view runs and then fails on
+        the form the next commit brings, which is the only failure that says a librarian arrived."""
+        self.client.force_login(self.librarian)
+        for url in self.urls():
+            with self.assertRaises(ImproperlyConfigured):
+                self.client.get(url)
