@@ -91,6 +91,36 @@ class InviteCompletionTests(TestCase):
         assert User.objects.get().email == self.EMAIL
         assert not User.objects.filter(email="shredder@example.com").exists()
 
+    def test_the_page_asks_for_the_contact_fields(self):
+        """The invitation is the only moment the person is here to type them, so the form has to
+        offer them while it has the chance. Read for the inputs, not the labels: the help text
+        mentions both fields in prose, so prose would pass without a field being present."""
+        page = self.client.get(self.url).content.decode()
+        assert 'name="phone_number"' in page
+        assert 'name="home_address"' in page
+        assert "phone number" in page
+        assert "home address" in page
+
+    def test_the_contact_fields_are_stored_when_the_person_offers_them(self):
+        self.post(phone_number="212-555-0142", home_address="Ludlow Street, near Delancey")
+        member = User.objects.get()
+        assert member.phone_number == "212-555-0142"
+        assert member.home_address == "Ludlow Street, near Delancey"
+
+    def test_joining_without_the_contact_fields_is_allowed(self):
+        """Whether either is required is the meeting's to decide, so a missing street number
+        cannot be what turns somebody away at the door."""
+        assert self.post().status_code == 302
+        member = User.objects.get()
+        assert member.phone_number == ""
+        assert member.home_address == ""
+
+    def test_a_phone_number_too_long_for_the_column_is_refused(self):
+        """The form has to enforce the column's width, or a long paste reaches Postgres and the
+        page faults instead of complaining."""
+        assert self.post(phone_number="1" * 21).status_code == 200
+        assert not User.objects.exists()
+
     def test_mismatched_passwords_create_nobody(self):
         assert self.post(password2="never-pay-full-price-for-late-pizza").status_code == 200
         assert not User.objects.exists()

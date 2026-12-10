@@ -63,6 +63,18 @@ class InviteCompletionForm(forms.Form):
 
     first_name = forms.CharField(max_length=150)
     last_name = forms.CharField(max_length=150)
+    phone_number = forms.CharField(
+        max_length=20,
+        required=False,
+        label="phone number",
+        help_text="Optional. A faster way for a librarian to reach you about a request than email is.",
+    )
+    home_address = forms.CharField(
+        widget=forms.Textarea,
+        required=False,
+        label="home address",
+        help_text="Optional. Not required for membership, but helps librarians have an idea of the item distribution.",
+    )
     password1 = forms.CharField(label="Password", widget=forms.PasswordInput, strip=False)
     password2 = forms.CharField(
         label="Password confirmation",
@@ -120,4 +132,6 @@ class InviteCompletionForm(forms.Form):
             password=self.cleaned_data["password1"],
             first_name=self.cleaned_data["first_name"],
             last_name=self.cleaned_data["last_name"],
+            phone_number=self.cleaned_data["phone_number"],
+            home_address=self.cleaned_data["home_address"],
         )

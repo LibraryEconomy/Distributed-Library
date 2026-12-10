@@ -45,7 +45,7 @@ class UserDefaultTests(SimpleTestCase):
 
         for field in ["phone_number", "home_address"]:
             with self.subTest(field=field):
-                assert field not in required, f"{field} is required again while nothing collects it"
+                assert field not in required, f"{field} became required."
 
     def test_cross_streets_is_gone(self):
         """An NYC street-grid assumption that the members sheet never had a column for."""
