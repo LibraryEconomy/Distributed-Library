@@ -1,8 +1,8 @@
 """Views for the people who use the app.
 
 InviteCompleteView is for somebody with no account yet, since completing it is how you get one.
-InviteSendView is the other direction, and the only screen in the app that asks what role you
-hold before it answers.
+InviteSendView is the other direction, and only accessible by librarians
+via ``LibrarianRequiredMixin`` in ``mixins.py``.
 """
 
 from django.contrib import messages

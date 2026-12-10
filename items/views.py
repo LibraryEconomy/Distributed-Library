@@ -1,4 +1,4 @@
-"""Pages for browsing the catalog."""
+"""Pages for browsing the catalog, and editing the catalog for librarians."""
 
 from django.views.generic import CreateView, DetailView, ListView, TemplateView, UpdateView
 

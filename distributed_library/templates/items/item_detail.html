@@ -5,7 +5,9 @@
 
   <ul>
       <li>
-        <p><strong>Current holder:</strong> {{ item.current_holder|default:"nobody yet" }}</p>
+        {% if user.is_authenticated %}
+          <p><strong>Current holder:</strong> {{ item.current_holder|default:"nobody yet" }}</p>
+        {% endif %}
         <p><strong>Availability:</strong> {{ item.get_availability_status.label }}{% with reason=item.get_unavailability_reason %}{% if reason %} — {{ reason }}{% endif %}{% endwith %}</p>
       </li>
   </ul>

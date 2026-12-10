@@ -41,6 +41,19 @@ class ItemDetailTests(TestCase):
         what they would otherwise say out loud at a meeting."""
         assert "Often borrowed alongside" not in self.body()
 
+    def test_the_holder_is_not_named_to_a_stranger(self):
+        """Holding something for the library is not what the public page is for; the availability
+        line beside it is."""
+        body = self.body()
+        assert "Raphael" not in body
+        assert "raphael@example.com" not in body
+
+    def test_a_member_sees_who_holds_it(self):
+        """The control for the test above: a member does see the line, so a stranger not seeing it
+        is the gate rather than a row that stopped rendering."""
+        self.client.force_login(User.objects.create_user("michelangelo@example.com"))
+        assert "Raphael" in self.body()
+
     def test_a_broken_item_says_why_it_is_unavailable(self):
         """The word Available or Unavailable alone cannot tell a member anything they can act on."""
         broken = Item.objects.create(
