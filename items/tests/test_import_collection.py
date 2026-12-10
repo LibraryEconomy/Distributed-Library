@@ -301,12 +301,19 @@ class CategoryTests(SheetTestCase):
         assert error is not None
         assert "Home & Gardening" in output
 
-    def test_a_label_typed_in_the_wrong_case_is_refused_with_the_list(self):
-        """The categories are a fixed vocabulary the export writes, so the importer matches labels
-        exactly rather than fuzzily. Refusal is loud and one edit from fixed."""
-        output, _ = import_text(
+    def test_a_label_typed_in_the_wrong_case_is_accepted(self):
+        """Case is not a meaningful difference in a label somebody types, and no two labels collide once
+        folded. The words themselves still have to be right -- a wrong word is refused, not fuzzed."""
+        _, error = import_text(
             sheet_text({"id": str(self.drill.pk), "name": "Cordless drill", "item_type": "X", "category": "kitchen"})
         )
+        assert error is None
+        assert Item.objects.get(pk=self.drill.pk).item_type.category == "kchn"
+
+        output, error = import_text(
+            sheet_text({"id": str(self.drill.pk), "name": "Cordless drill", "item_type": "X", "category": "kitcen"})
+        )
+        assert error is not None
         assert "is not one the library uses" in output
 
     def test_an_unknown_category_stores_nothing(self):
@@ -350,6 +357,23 @@ class ItemTypeTests(SheetTestCase):
         assert error is None
         assert Item.objects.get(pk=self.mixer.pk).item_type_id == self.drill_type.pk
         assert ItemType.objects.filter(name="Cordless drill").count() == 1
+
+    def test_a_type_typed_in_the_wrong_case_is_reused_not_forked(self):
+        """Postgres compares names case-sensitively, so without the case-insensitive lookup this mints a
+        second vocabulary row for a type the catalog already holds."""
+        _, error = import_text(
+            sheet_text(
+                {
+                    "id": str(self.drill.pk),
+                    "name": "Cordless drill",
+                    "item_type": "cordless drill",
+                    "category": "building/power tools",
+                }
+            )
+        )
+        assert error is None
+        assert Item.objects.get(pk=self.drill.pk).item_type_id == self.drill_type.pk
+        assert ItemType.objects.filter(name__iexact="cordless drill").count() == 1
 
     def test_a_type_is_only_touched_when_a_cell_says_so(self):
         """Both columns arrive from the export unchanged, which must read as no opinion about the

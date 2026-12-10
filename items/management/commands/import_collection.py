@@ -49,6 +49,9 @@ IMPORTED = (
 IGNORED = ("current_holder_name", "bottomliner_name", "last_exchanged", "loan_count")
 
 CATEGORY_CODES = {label: code for code, label in ItemType.Categories.choices}
+# Matched case-folded, because a spreadsheet lowercases a label as easily as a person does. Safe to
+# do: no two of the eleven labels collide once folded.
+FOLDED_CODES = {label.lower(): code for label, code in CATEGORY_CODES.items()}
 
 
 class RowError(Exception):
@@ -84,11 +87,11 @@ def category_code(label, *, number):
     Rejecting what is not a known label is deliberate. ``get_category_display()`` answers an unknown
     code with the code itself rather than failing, and importing that habit would store nonsense.
     """
-    text = (label or "").strip()
-    if text not in CATEGORY_CODES:
+    code = FOLDED_CODES.get((label or "").strip().lower())
+    if code is None:
         known = ", ".join(sorted(CATEGORY_CODES))
         raise RowError(f"row {number}: category {label!r} is not one the library uses. It is one of: {known}")
-    return CATEGORY_CODES[text]
+    return code
 
 
 def member_for(email, *, number, column):
@@ -110,9 +113,12 @@ def member_for(email, *, number, column):
 def item_type_for(name, category_label, *, number, report):
     """The vocabulary row for this pair, created if the meeting is naming a new kind of thing."""
     code = category_code(category_label, number=number)
-    item_type, created = ItemType.objects.get_or_create(name=name.strip(), category=code)
-    if created:
-        report.created_types.append(str(item_type))
+    name = name.strip()
+    item_type = ItemType.objects.filter(name__iexact=name, category=code).first()
+    if item_type is None:
+        item_type, created = ItemType.objects.get_or_create(name=name, category=code)
+        if created:
+            report.created_types.append(str(item_type))
     return item_type
 
 
