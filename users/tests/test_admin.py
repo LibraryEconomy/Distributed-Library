@@ -99,7 +99,7 @@ class MemberAdminTests(TestCase):
         assert User.objects.filter(email="donatello@example.com").count() == 0
 
     def test_a_member_can_be_added_without_naming_a_role_or_a_date(self):
-        """The POST that the old form refused to validate."""
+        """Ensures that new members have the correct role when created."""
         response = self.post_add()
         assert response.status_code == 302, response.content.decode()
         added = User.objects.get(email="donatello@example.com")

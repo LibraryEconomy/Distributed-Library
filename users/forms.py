@@ -13,15 +13,7 @@ from .models import User
 
 class MemberCreationForm(BaseUserCreationForm):
     """The admin's form for adding a member, which is the fallback when nobody has an
-    invitation to send.
-
-    Django's own ``UserCreationForm`` cannot be used here: it is built around a ``username``
-    column this model does not have, both in its ``Meta.fields`` and in the case-insensitive
-    duplicate check it runs on that column. ``BaseUserCreationForm`` is the base class Django
-    documents for exactly this situation, and it is what carries the two password fields, their
-    validators, and the hashing on save. Those are not reimplemented here, which is the point:
-    the screen this replaces offered one plaintext password box and stored whatever arrived.
-    """
+    invitation to send."""
 
     class Meta:
         model = User

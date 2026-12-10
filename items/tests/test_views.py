@@ -32,7 +32,7 @@ class ItemDetailTests(TestCase):
         return response.content.decode()
 
     def test_availability_is_a_word(self):
-        """The stored column this page used to print showed members the raw code."""
+        """This ensures that the raw status code isn't shown."""
         assert "Availability:" in self.body()
         assert "Available" in self.body()
 

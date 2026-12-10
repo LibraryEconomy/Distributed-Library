@@ -144,8 +144,7 @@ class AvailabilityTests(TestCase):
     """get_availability_status() across the day boundary.
 
     The instant is frozen at 2026-12-05 03:48 UTC, which is 2026-12-04 22:48 in
-    New York -- the four hours a day when the two calendars disagree, and the
-    window in which availability used to be wrong every evening. TIME_ZONE is
+    New York, the four hours a day when the two calendars disagree. TIME_ZONE is
     pinned rather than inherited so the test means the same thing in Dublin.
     """
 
