@@ -51,7 +51,9 @@ class ItemDetailTests(TestCase):
     def test_a_member_sees_who_holds_it(self):
         """The control for the test above: a member does see the line, so a stranger not seeing it
         is the gate rather than a row that stopped rendering."""
-        self.client.force_login(User.objects.create_user("michelangelo@example.com"))
+        self.client.force_login(
+            User.objects.create_user("michelangelo@example.com", first_name="Michelangelo", last_name="Hamato")
+        )
         assert "Raphael" in self.body()
 
     def test_a_broken_item_says_why_it_is_unavailable(self):
@@ -133,8 +135,10 @@ class ItemEditGateTests(TestCase):
             name="Cordless drill",
             item_type=ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS),
         )
-        cls.librarian = User.objects.create_user("splinter@example.com", role=User.Roles.LIBRARIAN)
-        cls.member = User.objects.create_user("karai@example.com")
+        cls.librarian = User.objects.create_user(
+            "splinter@example.com", first_name="Splinter", last_name="Yoshi", role=User.Roles.LIBRARIAN
+        )
+        cls.member = User.objects.create_user("karai@example.com", first_name="Karai", last_name="Hamato")
 
     def urls(self):
         return [reverse("items:create"), reverse("items:update", args=[self.item.pk])]
@@ -172,7 +176,9 @@ class ItemCreateTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.type = ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
-        cls.librarian = User.objects.create_user("splinter@example.com", role=User.Roles.LIBRARIAN)
+        cls.librarian = User.objects.create_user(
+            "splinter@example.com", first_name="Splinter", last_name="Yoshi", role=User.Roles.LIBRARIAN
+        )
 
     def post(self, **overrides):
         data = {
@@ -219,7 +225,7 @@ class ItemCreateTests(TestCase):
 
     def test_a_member_posting_creates_no_item(self):
         """The page is not linked for a member, and hiding a link is not the protection."""
-        self.client.force_login(User.objects.create_user("karai@example.com"))
+        self.client.force_login(User.objects.create_user("karai@example.com", first_name="Karai", last_name="Hamato"))
         assert self.post().status_code == 403
         assert Item.objects.count() == 0
 
@@ -236,15 +242,17 @@ class ItemUpdateTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.type = ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
-        cls.holder = User.objects.create_user("raphael@example.com")
+        cls.holder = User.objects.create_user("raphael@example.com", first_name="Raphael", last_name="Hamato")
         cls.item = Item.objects.create(
             name="Cordless drill",
             item_type=cls.type,
             current_holder=cls.holder,
             description="Two batteries and a charger.",
         )
-        cls.librarian = User.objects.create_user("splinter@example.com", role=User.Roles.LIBRARIAN)
-        cls.member = User.objects.create_user("karai@example.com")
+        cls.librarian = User.objects.create_user(
+            "splinter@example.com", first_name="Splinter", last_name="Yoshi", role=User.Roles.LIBRARIAN
+        )
+        cls.member = User.objects.create_user("karai@example.com", first_name="Karai", last_name="Hamato")
 
     def post(self, **overrides):
         data = {

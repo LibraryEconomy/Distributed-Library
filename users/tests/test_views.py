@@ -113,7 +113,7 @@ class InviteCompletionTests(TestCase):
         """Reachable because an admin can create a member directly, leaving the invitation
         unused. Without this check the POST would reach Postgres and die on the unique
         constraint instead of telling the person what happened."""
-        User.objects.create_user(self.EMAIL, password=PASSWORD)
+        User.objects.create_user(self.EMAIL, password=PASSWORD, first_name="Michelangelo", last_name="Hamato")
         response = self.post()
         assert response.status_code == 200
         assert "already belongs to a member" in response.content.decode()
@@ -133,9 +133,15 @@ class InviteSendTests(TestCase):
     def setUp(self):
         self.url = reverse("users:invite-send")
         self.librarian = User.objects.create_user(
-            self.LIBRARIAN, password=PASSWORD, first_name="Splinter", role=User.Roles.LIBRARIAN
+            self.LIBRARIAN,
+            password=PASSWORD,
+            first_name="Splinter",
+            last_name="Yoshi",
+            role=User.Roles.LIBRARIAN,
         )
-        self.member = User.objects.create_user("karai@example.com", password=PASSWORD)
+        self.member = User.objects.create_user(
+            "karai@example.com", password=PASSWORD, first_name="Karai", last_name="Hamato"
+        )
 
     def post(self, **overrides):
         data = {"email": self.ADDRESS}

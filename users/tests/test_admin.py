@@ -27,7 +27,9 @@ class MemberAdminTests(TestCase):
     """Adding and editing a member."""
 
     def setUp(self):
-        self.superuser = User.objects.create_superuser(email="sam@example.com", password=PASSWORD)
+        self.superuser = User.objects.create_superuser(
+            email="sam@example.com", password=PASSWORD, first_name="Sam", last_name="Agnew"
+        )
         self.client.force_login(self.superuser)
         self.member = User.objects.create_user(
             "michelangelo@example.com", password=PASSWORD, first_name="Michelangelo", last_name="Hamato"
@@ -170,8 +172,12 @@ class MemberAdminTests(TestCase):
         """The reader User.Meta.ordering has been waiting for. MemberAdmin declares no ordering
         of its own, so if this order ever changes, it changed in the model where it belongs.
         """
-        for email in ("zoe@example.com", "april@example.com", "mike@example.com"):
-            User.objects.create_user(email, password=PASSWORD)
+        for first, last, email in (
+            ("Zoe", "Vega", "zoe@example.com"),
+            ("April", "O'Neil", "april@example.com"),
+            ("Mike", "Jones", "mike@example.com"),
+        ):
+            User.objects.create_user(email, password=PASSWORD, first_name=first, last_name=last)
         listed = [member.email for member in self.changelist().context["cl"].queryset]
         # michelangelo before mike, which is the whole reason this list is spelled out rather
         # than left to sorted(): a changelist that ordered by first_name would still pass a test
@@ -191,7 +197,9 @@ class MemberAdminTests(TestCase):
         assert listed == ["michelangelo@example.com"]
 
     def test_only_librarians_appear_under_the_librarian_filter(self):
-        User.objects.create_user("casey@example.com", password=PASSWORD, role=User.Roles.LIBRARIAN)
+        User.objects.create_user(
+            "casey@example.com", password=PASSWORD, first_name="Casey", last_name="Jones", role=User.Roles.LIBRARIAN
+        )
         response = self.changelist(role=User.Roles.LIBRARIAN)
         listed = {member.email for member in response.context["cl"].queryset}
         assert listed == {"casey@example.com", "sam@example.com"}
@@ -201,7 +209,9 @@ class InviteAdminTests(TestCase):
     """The invitation list a librarian checks before wondering whether they already invited her."""
 
     def setUp(self):
-        self.librarian = User.objects.create_superuser(email="sam@example.com", password=PASSWORD)
+        self.librarian = User.objects.create_superuser(
+            email="sam@example.com", password=PASSWORD, first_name="Sam", last_name="Agnew"
+        )
         self.client.force_login(self.librarian)
         self.invite = Invite.objects.create_for("donatello@example.com", created_by=self.librarian)
 
@@ -211,9 +221,12 @@ class InviteAdminTests(TestCase):
         return response
 
     def test_the_list_shows_who_was_invited_and_by_whom(self):
+        """The sender is identified by name, so the assertion is on a name. An invitation list
+        is no place for a member's email address."""
         html = self.changelist().content.decode()
         assert "donatello@example.com" in html
-        assert "sam@example.com" in html, "the sending librarian is named, not just their id"
+        assert "Sam Agnew" in html, "the sending librarian is named, not just their id"
+        assert "sam@example.com" not in html
         assert "expires" in html.lower()
 
     def test_the_list_never_shows_a_token(self):

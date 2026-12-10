@@ -92,7 +92,7 @@ class EmailUniquenessTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        User.objects.create(email="michelangelo@example.com")
+        User.objects.create(first_name="Michelangelo", last_name="Hamato", email="michelangelo@example.com")
 
     def test_a_second_member_cannot_claim_the_same_email(self):
         """full_clean() is what a form or an admin edit hits; the raw IntegrityError is
@@ -105,7 +105,7 @@ class EmailUniquenessTests(TestCase):
         assert "email" in caught.exception.error_dict, "the duplicate should be blamed on email"
 
         with self.assertRaises(IntegrityError), transaction.atomic():
-            User.objects.create(email="michelangelo@example.com")
+            User.objects.create(first_name="Michelangelo", last_name="Hamato", email="michelangelo@example.com")
 
     def test_a_member_can_be_created_from_a_name_and_an_email_alone(self):
         """What blank=True is actually for. create() never asks, so asserting the
@@ -138,8 +138,10 @@ class EmailIdentityTests(TestCase):
 
     PASSWORD = "sunny-bicycle"
 
-    def test_the_manager_creates_a_member_from_an_email(self):
-        member = User.objects.create_user("michelangelo@example.com", password=self.PASSWORD)
+    def test_the_manager_creates_a_member_from_an_email_and_a_name(self):
+        member = User.objects.create_user(
+            "michelangelo@example.com", password=self.PASSWORD, first_name="Michelangelo", last_name="Hamato"
+        )
         assert member.email == "michelangelo@example.com"
         assert member.has_usable_password()
         assert member.role == User.Roles.MEMBER, "the manager must not skip User.save()'s role assignment"
@@ -148,30 +150,56 @@ class EmailIdentityTests(TestCase):
         """save() assigns base_role on insert, and that mechanism is the only reason the
         proxy produces a librarian. Pinned here so refining it cannot quietly demote them.
         Asserted through is_librarian, because that property is what a screen now turns on."""
-        assert Librarian.objects.create_user("splinter@example.com", self.PASSWORD).is_librarian
+        assert Librarian.objects.create_user(
+            "splinter@example.com", self.PASSWORD, first_name="Splinter", last_name="Yoshi"
+        ).is_librarian
 
     def test_a_superuser_is_a_librarian(self):
         """Whoever can sign in to the admin runs the catalog, so the two identities
         should not disagree. save() hands every new row its base_role, which is exactly
         the rule that would demote this one back to member."""
-        chief = User.objects.create_superuser("shredder@example.com", self.PASSWORD)
+        chief = User.objects.create_superuser(
+            "shredder@example.com", self.PASSWORD, first_name="Oroku", last_name="Saki"
+        )
         assert chief.is_librarian
         assert chief.role == User.Roles.LIBRARIAN
         assert chief.is_staff and chief.is_superuser
 
     def test_an_ordinary_member_is_not_a_librarian(self):
         """The refusal the invitation screen exists to make."""
-        assert not User.objects.create_user("karai@example.com", self.PASSWORD).is_librarian
+        assert not User.objects.create_user(
+            "karai@example.com", self.PASSWORD, first_name="Karai", last_name="Hamato"
+        ).is_librarian
 
     def test_a_member_cannot_be_created_without_an_email(self):
+        named = {"first_name": "Casey", "last_name": "Jones"}
         for empty in ("", None):
             with self.subTest(email=empty), self.assertRaises(ValueError):
-                User.objects.create_user(empty)
+                User.objects.create_user(empty, **named)
+
+    def test_a_member_cannot_be_created_without_a_name(self):
+        """The email is not the whole of a member. Absent and blank are both refused, and each
+        half alone, so a guard that checked only one of them cannot pass."""
+        incomplete = {
+            "neither": {},
+            "a first name alone": {"first_name": "Casey"},
+            "a last name alone": {"last_name": "Jones"},
+            "an empty first name": {"first_name": "", "last_name": "Jones"},
+            "an empty last name": {"first_name": "Casey", "last_name": ""},
+        }
+        for label, names in incomplete.items():
+            with self.subTest(name=label), self.assertRaises(ValueError):
+                User.objects.create_user("casey@example.com", **names)
 
     def test_an_invited_member_can_await_a_password(self):
         """create_user(email) with no password is what an invitation will produce. An
         unusable password means nobody can sign in to a row nobody has claimed yet."""
-        assert User.objects.create_user("leatherhead@example.com").has_usable_password() is False
+        assert (
+            User.objects.create_user(
+                "leatherhead@example.com", first_name="Leatherhead", last_name="Hamato"
+            ).has_usable_password()
+            is False
+        )
 
     def test_a_member_has_no_username(self):
         """There is no second identifier to keep in agreement with the first.
@@ -182,15 +210,21 @@ class EmailIdentityTests(TestCase):
     def test_two_casings_of_one_address_are_one_member(self):
         """The failure prevented here is a person quietly becoming two members, each
         with its own borrowing history, because Postgres compares strings exactly."""
-        member = User.objects.create_user("Leonardo@Example.com", password=self.PASSWORD)
+        member = User.objects.create_user(
+            "Leonardo@Example.com", password=self.PASSWORD, first_name="Leonardo", last_name="Hamato"
+        )
         assert member.email == "leonardo@example.com", "the object in Python must agree with the row"
         with self.assertRaises(IntegrityError), transaction.atomic():
-            User.objects.create_user("leonardo@example.com", password=self.PASSWORD)
+            User.objects.create_user(
+                "leonardo@example.com", password=self.PASSWORD, first_name="Leonardo", last_name="Hamato"
+            )
 
     def test_the_importer_can_get_or_create_across_casings(self):
         """get_or_create is the importer's idiom and it filters before it inserts, so
         lookups need normalising too -- normalising writes alone would insert a twin."""
-        User.objects.create_user("leonardo@example.com", password=self.PASSWORD)
+        User.objects.create_user(
+            "leonardo@example.com", password=self.PASSWORD, first_name="Leonardo", last_name="Hamato"
+        )
         member, created = User.objects.get_or_create(email="LEONARDO@EXAMPLE.COM")
         assert created is False
         assert member.email == "leonardo@example.com"
@@ -199,7 +233,9 @@ class EmailIdentityTests(TestCase):
     def test_a_member_signs_in_with_their_email_in_any_casing(self):
         """Typing one's own address with a capital letter has to work, because there is
         no other way in and no password reset yet to recover from it."""
-        User.objects.create_user("michelangelo@example.com", password=self.PASSWORD)
+        User.objects.create_user(
+            "michelangelo@example.com", password=self.PASSWORD, first_name="Michelangelo", last_name="Hamato"
+        )
         assert self.client.login(username="MICHELANGELO@example.com", password=self.PASSWORD)
         # The negative control: a login assertion that is always true would pass this too.
         assert not self.client.login(username="michelangelo@example.com", password="wrong-bicycle")
@@ -216,8 +252,12 @@ class LibrarianQueryTests(TestCase):
     PASSWORD = "sunny-bicycle"
 
     def test_the_librarian_queryset_sees_only_librarians(self):
-        librarian = Librarian.objects.create_user("splinter@example.com", password=self.PASSWORD)
-        member = User.objects.create_user("michelangelo@example.com", password=self.PASSWORD)
+        librarian = Librarian.objects.create_user(
+            "splinter@example.com", password=self.PASSWORD, first_name="Splinter", last_name="Yoshi"
+        )
+        member = User.objects.create_user(
+            "michelangelo@example.com", password=self.PASSWORD, first_name="Michelangelo", last_name="Hamato"
+        )
         assert list(Librarian.objects.all()) == [librarian]
         # The negative control: the member is in the table and simply not returned, so a
         # setup that failed to create them could not pass this either.
@@ -234,7 +274,9 @@ class InviteTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        cls.librarian = Librarian.objects.create_user("splinter@example.com", password="sunny-bicycle")
+        cls.librarian = Librarian.objects.create_user(
+            "splinter@example.com", password="sunny-bicycle", first_name="Splinter", last_name="Yoshi"
+        )
 
     def invite(self, email="michelangelo@example.com"):
         return Invite.objects.create_for(email, created_by=self.librarian)

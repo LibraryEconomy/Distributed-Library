@@ -21,6 +21,8 @@ class MemberManager(BaseUserManager):
         """
         if not email:
             raise ValueError("A member is identified by their email address.")
+        if not (extra_fields.get("first_name") and extra_fields.get("last_name")):
+            raise ValueError("A member is a person, so they have a first name and a last name.")
         user = self.model(email=self.normalize_email(email), **extra_fields)
         # password=None leaves the account unusable until one is set, which is what an
         # invitation completes.
