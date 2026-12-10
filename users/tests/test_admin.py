@@ -29,7 +29,9 @@ class MemberAdminTests(TestCase):
     def setUp(self):
         self.superuser = User.objects.create_superuser(email="sam@example.com", password=PASSWORD)
         self.client.force_login(self.superuser)
-        self.member = User.objects.create_user("michelangelo@example.com", password=PASSWORD, first_name="Michelangelo")
+        self.member = User.objects.create_user(
+            "michelangelo@example.com", password=PASSWORD, first_name="Michelangelo", last_name="Hamato"
+        )
 
     def add_page(self):
         response = self.client.get(reverse("admin:users_user_add"))
@@ -47,7 +49,13 @@ class MemberAdminTests(TestCase):
         return response
 
     def post_add(self, **overrides):
-        data = {"email": "donatello@example.com", "password1": PASSWORD, "password2": PASSWORD}
+        data = {
+            "email": "donatello@example.com",
+            "first_name": "Donatello",
+            "last_name": "Hamato",
+            "password1": PASSWORD,
+            "password2": PASSWORD,
+        }
         data.update(overrides)
         return self.client.post(reverse("admin:users_user_add"), data)
 
@@ -76,10 +84,17 @@ class MemberAdminTests(TestCase):
         assert 'name="password2"' in html
         assert 'name="password"' not in html
 
-    def test_the_add_form_demands_only_the_email_address_and_a_password(self):
-        """Nothing else on the model is asked for."""
+    def test_the_add_form_asks_who_the_member_is_and_for_a_password(self):
+        """A member is a person the library let in, so the screen that adds one asks who they are.
+        Nothing else on the model is offered: no role, no standing, no dates."""
         form = self.add_page().context["adminform"].form
-        assert set(form.fields) == {"email", "password1", "password2"}
+        assert set(form.fields) == {"email", "first_name", "last_name", "password1", "password2"}
+
+    def test_a_member_cannot_be_added_without_a_name(self):
+        """The hole this closes. Makes sure that a member cannot be created with only an email address."""
+        response = self.post_add(first_name="", last_name="")
+        assert response.status_code == 200, "the admin re-renders the form rather than saving"
+        assert User.objects.filter(email="donatello@example.com").count() == 0
 
     def test_a_member_can_be_added_without_naming_a_role_or_a_date(self):
         """The POST that the old form refused to validate."""

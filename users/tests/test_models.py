@@ -67,6 +67,24 @@ class UserDefaultTests(SimpleTestCase):
         assert email.unique is True
         assert email.blank is False
 
+    def test_members_are_named_not_numbered(self):
+        """Both halves, because they close different doors: blank is what every form refuses on,
+        and REQUIRED_FIELDS is what makes createsuperuser ask. Without the second the first
+        librarian arrives with no name at all."""
+        for name in ("first_name", "last_name"):
+            assert User._meta.get_field(name).blank is False
+        assert User.REQUIRED_FIELDS == ("first_name", "last_name")
+
+
+class MemberNamingTests(SimpleTestCase):
+    """What a member is called when a page names them."""
+
+    def test_a_person_is_named_without_their_email_address(self):
+        """Make sure a person's email address isn't displayed in the member string,
+        to prevent it from leaking."""
+        member = User(first_name="Donatello", last_name="Hamato", email="donatello@example.com")
+        assert str(member) == "Donatello Hamato"
+
 
 class EmailUniquenessTests(TestCase):
     """Two members cannot share one address, and the two ways of creating a member
@@ -81,7 +99,7 @@ class EmailUniquenessTests(TestCase):
         what the importer hits, because save() does not validate. Both are asserted so
         the constraint is pinned at the model and in the schema, not just in the
         migration that already ran."""
-        duplicate = User(email="michelangelo@example.com")
+        duplicate = User(first_name="Michelangelo", last_name="Hamato", email="michelangelo@example.com")
         with self.assertRaises(ValidationError) as caught:
             duplicate.full_clean()
         assert "email" in caught.exception.error_dict, "the duplicate should be blamed on email"

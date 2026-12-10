@@ -25,7 +25,9 @@ class MemberCreationForm(BaseUserCreationForm):
 
     class Meta:
         model = User
-        fields = ("email",)
+        # The admin renders whatever MemberAdmin.add_fieldsets names, not this tuple, so the two have
+        # to agree -- this one is the declaration of intent, that one is the screen.
+        fields = ("email", "first_name", "last_name")
 
 
 class MemberChangeForm(UserChangeForm):

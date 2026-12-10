@@ -4,17 +4,11 @@ from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
-from django.views.generic import CreateView, DetailView, ListView, UpdateView
+from django.views.generic import CreateView
 
 from items.models import Item
 
 from .models import Loan
-
-
-class LoanDetailView(DetailView):
-    """One loan on its own page."""
-
-    model = Loan
 
 
 class LoanCreateView(LoginRequiredMixin, CreateView):
@@ -61,29 +55,3 @@ class LoanCreateView(LoginRequiredMixin, CreateView):
     def get_success_url(self):
         """Back to the item, where the request just made is visible."""
         return reverse("items:detail", kwargs={"pk": self.item.id})
-
-
-class LoanUpdateView(LoginRequiredMixin, UpdateView):
-    """
-    Not totally sure what this will do yet, but pretty sure we'll need to implement it.
-    """
-
-    model = Loan
-
-
-class LoanToUserView(ListView):
-    """
-    This will be to view all loans to a given user?
-    Maybe this should probably exist on the User model?
-    """
-
-    model = Loan
-
-
-class LoanFromUserView(ListView):
-    """
-    This will be to view all loans from a given user?
-    Maybe this should probably exist on the User model?
-    """
-
-    model = Loan

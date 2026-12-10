@@ -47,7 +47,13 @@ class User(AbstractUser):
     # the email and trusting the two to agree.
     username = None
     USERNAME_FIELD = "email"
-    REQUIRED_FIELDS = ()
+    # What createsuperuser asks for. Left empty, it makes the first librarian with no name.
+    REQUIRED_FIELDS = ("first_name", "last_name")
+
+    # AbstractUser leaves both blank, which is the only reason a member with no name could be made
+    # at all. Set on the model so every form takes the rule from here, including any built later.
+    first_name = models.CharField(max_length=150, blank=False)
+    last_name = models.CharField(max_length=150, blank=False)
 
     phone_number = models.CharField(max_length=20, blank=True)
     home_address = models.TextField(blank=True)
@@ -90,7 +96,9 @@ class User(AbstractUser):
         return super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"{self.first_name} {self.last_name}, {self.email}"
+        """What a page calls a person. The email address stays out of it, because every template that
+        names somebody reaches for this one line."""
+        return f"{self.first_name} {self.last_name}"
 
     @property
     def is_librarian(self):

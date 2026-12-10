@@ -1,7 +1,7 @@
 """The admin screens a librarian has.
 
 Members are added by invitation rather than here, so adding one is the fallback for the first
-librarian; editing is where standing and role get recorded. The invitation list is read-only,
+librarian. Editing is where standing and role get recorded. The invitation list is read-only,
 because its job is to answer "did I already invite her, and is that link still good" without
 anybody having to remember.
 """
@@ -22,10 +22,12 @@ class MemberAdmin(admin.ModelAdmin):
 
     form = MemberChangeForm
     add_form = MemberCreationForm
-    # The add form asks for nothing but the email address and the two passwords. date_joined,
-    # role and current_standing are demanded by the model's defaults, so a librarian adding a
-    # member should never have to answer them.
-    add_fieldsets = ((None, {"classes": ("wide",), "fields": ("email", "password1", "password2")}),)
+    # Who the member is and how to email them. That is all that is needed here, since date_joined, role and
+    # current_standing have model defaults. ModelAdmin builds this screen from these fields alone, so
+    # a field added to MemberCreationForm does not appear until it is named here too.
+    add_fieldsets = (
+        (None, {"classes": ("wide",), "fields": ("email", "first_name", "last_name", "password1", "password2")}),
+    )
     fieldsets = (
         (None, {"fields": ("email", "first_name", "last_name", "password")}),
         ("Contact", {"fields": ("phone_number", "home_address")}),

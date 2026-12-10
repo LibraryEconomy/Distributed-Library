@@ -57,8 +57,10 @@ class ItemTests(SimpleTestCase):
     """What an item says about itself, without a database in the way."""
 
     def test_str_names_the_item_and_its_bottomliner(self):
+        """This is what the admin and the command reports print, and we want to
+        prevent it from leaking the bottomliner's email address."""
         item = unsaved_item(name="Food dehydrator")
-        assert str(item) == "Food dehydrator, bottomliner: Sam Agnew, sam@example.com"
+        assert str(item) == "Food dehydrator, bottomliner: Sam Agnew"
 
     def test_get_absolute_url_matches_the_detail_route(self):
         assert unsaved_item().get_absolute_url() == "/items/7/"

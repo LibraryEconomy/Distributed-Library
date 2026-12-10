@@ -48,25 +48,6 @@ class ItemDetailView(DetailView):
         return context
 
 
-class ItemLoansView(DetailView):
-    """
-    This will be to view all loans on a given item
-    Maybe we'll need one for active vs inactive loans? Or that can just be in the request.
-    """
-
-    model = Item
-    template_name = "items/item_loans.html"
-
-    def get_context_data(self, **kwargs):
-        """The holds on this item, newest request first."""
-        context = super().get_context_data(**kwargs)
-
-        loans = self.object.loans.not_completed()
-
-        context["loans"] = loans
-        return context
-
-
 class ItemCreateView(LibrarianRequiredMixin, CreateView):
     """The page that puts a thing into the catalog. Custody is not asked for here, because a
     librarian naming a holder would record an exchange that never went through the app."""
