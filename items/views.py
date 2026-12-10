@@ -4,6 +4,7 @@ from django.views.generic import CreateView, DetailView, ListView, TemplateView,
 
 from users.mixins import LibrarianRequiredMixin
 
+from .forms import ItemForm
 from .models import Item
 
 
@@ -67,7 +68,11 @@ class ItemLoansView(DetailView):
 
 
 class ItemCreateView(LibrarianRequiredMixin, CreateView):
+    """The page that puts a thing into the catalog. Custody is not asked for here, because a
+    librarian naming a holder would record an exchange that never went through the app."""
+
     model = Item
+    form_class = ItemForm
 
 
 class ItemUpdateView(LibrarianRequiredMixin, UpdateView):

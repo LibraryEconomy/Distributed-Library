@@ -115,8 +115,6 @@ class ItemEditGateTests(TestCase):
     edit the collection at all.
     """
 
-    routes = ("items:create", "items:update")
-
     @classmethod
     def setUpTestData(cls):
         cls.item = Item.objects.create(
@@ -127,7 +125,7 @@ class ItemEditGateTests(TestCase):
         cls.member = User.objects.create_user("karai@example.com")
 
     def urls(self):
-        return [reverse(name, args=[self.item.pk]) for name in self.routes]
+        return [reverse("items:create"), reverse("items:update", args=[self.item.pk])]
 
     def test_an_anonymous_visitor_is_sent_to_sign_in(self):
         """Not a 403. Somebody with no account needs the login page, not a refusal."""
@@ -141,17 +139,77 @@ class ItemEditGateTests(TestCase):
         for url in self.urls():
             assert self.client.get(url).status_code == 403
 
-    def test_a_member_posting_changes_nothing(self):
-        """The pages are not linked from anywhere, and hiding a link is not the protection."""
+    def test_a_member_posting_is_refused_before_the_view_runs(self):
+        """The pages are not linked from anywhere, and hiding a link is not the protection. That
+        nothing is written is ItemCreateTests' claim."""
         self.client.force_login(self.member)
         for url in self.urls():
             assert self.client.post(url, {"name": "Renamed by a member"}).status_code == 403
-        assert Item.objects.get(pk=self.item.pk).name == "Cordless drill"
 
-    def test_a_librarian_gets_past_the_gate(self):
-        """Proves the gate admits rather than refusing everyone. The view runs and then fails on
-        the form the next commit brings, which is the only failure that says a librarian arrived."""
+    def test_a_librarian_reaches_the_create_page(self):
+        """Proves the gate admits rather than refusing everyone, which the two refusals above
+        cannot tell apart from a gate that refuses everybody."""
         self.client.force_login(self.librarian)
-        for url in self.urls():
-            with self.assertRaises(ImproperlyConfigured):
-                self.client.get(url)
+        assert self.client.get(reverse("items:create")).status_code == 200
+
+    def test_the_update_page_still_has_no_form(self):
+        """The gate admits a librarian and the view then fails on the form the next commit brings."""
+        self.client.force_login(self.librarian)
+        with self.assertRaises(ImproperlyConfigured):
+            self.client.get(reverse("items:update", args=[self.item.pk]))
+
+
+class ItemCreateTests(TestCase):
+    """The page a librarian adds a thing to the collection from."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.type = ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
+        cls.librarian = User.objects.create_user("splinter@example.com", role=User.Roles.LIBRARIAN)
+
+    def post(self, **overrides):
+        data = {
+            "name": "Cordless drill",
+            "description": "Two batteries and a charger.",
+            "notes": "Travels with the digital level.",
+            "item_type": self.type.pk,
+            "in_circulation": "on",
+        }
+        data.update(overrides)
+        return self.client.post(reverse("items:create"), data)
+
+    def test_a_librarian_adds_an_item(self):
+        """What was typed is what is stored, and the columns the form does not ask for stay at
+        their defaults rather than being guessed at."""
+        self.client.force_login(self.librarian)
+        response = self.post()
+        item = Item.objects.get(name="Cordless drill")
+        assert response.status_code == 302
+        assert response.url == item.get_absolute_url()
+        assert item.description == "Two batteries and a charger."
+        assert item.notes == "Travels with the digital level."
+        assert item.item_type_id == self.type.pk
+        assert item.in_circulation is True
+        assert item.needs_repair is False
+        assert item.current_holder is None
+        assert item.retired is False
+
+    def test_the_form_offers_the_catalog_fields_and_nothing_else(self):
+        """Custody, the exchange date, the deposit tier and retirement are not on this form. A
+        librarian who could type a holder would be recording an exchange that never went through
+        the app, which is the record the whole project exists to keep."""
+        self.client.force_login(self.librarian)
+        fields = set(self.client.get(reverse("items:create")).context["form"].fields)
+        assert fields == {"name", "description", "notes", "item_type", "in_circulation", "needs_repair"}
+
+    def test_a_member_posting_creates_no_item(self):
+        """The page is not linked for a member, and hiding a link is not the protection."""
+        self.client.force_login(User.objects.create_user("karai@example.com"))
+        assert self.post().status_code == 403
+        assert Item.objects.count() == 0
+
+    def test_an_item_without_a_name_is_refused(self):
+        """A thing nobody can name cannot be found in the catalog, so the row is not worth having."""
+        self.client.force_login(self.librarian)
+        assert self.post(name="").status_code == 200
+        assert Item.objects.count() == 0
