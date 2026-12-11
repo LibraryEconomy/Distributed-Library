@@ -160,7 +160,7 @@ class AvailabilityTests(TestCase):
     def setUp(self):
         self.enterContext(mock.patch("django.utils.timezone.now", return_value=self.MOMENT_UTC))
 
-    def item_requested_between(self, start, end):
+    def item_held_between(self, start, end):
         item = Item.objects.create(
             name="DeWalt cordless drill",
             item_type=self.item_type,
@@ -173,21 +173,22 @@ class AvailabilityTests(TestCase):
             to_member=self.requester,
             start_date=start,
             end_date=end,
+            status=Loan.Statuses.ACCEPTED,
         )
         return item
 
     def test_still_unavailable_until_midnight_in_new_york(self):
-        """Requested for the 4th. It is the 4th here, so somebody has it."""
-        item = self.item_requested_between(date(2026, 12, 4), date(2026, 12, 4))
+        """Accepted for the 4th. It is the 4th here, so somebody has it."""
+        item = self.item_held_between(date(2026, 12, 4), date(2026, 12, 4))
         assert item.get_availability_status() == Item.Availability.UNAVAILABLE
 
     def test_the_utc_date_is_not_the_librarys_today(self):
-        """Requested for the 5th, which has not started here yet.
+        """Accepted for the 5th, which has not started here yet.
 
         This is the regression pin. Reading the clock as UTC would put the
         library on the 5th and report the item unavailable.
         """
-        item = self.item_requested_between(date(2026, 12, 5), date(2026, 12, 5))
+        item = self.item_held_between(date(2026, 12, 5), date(2026, 12, 5))
         assert item.get_availability_status() == Item.Availability.AVAILABLE
 
     def test_no_loans_means_available(self):
@@ -286,11 +287,15 @@ class UnavailabilityReasonTests(TestCase):
             self.lend(item, today, today)
         return item
 
-    def lend(self, item, start, end):
-        """A request over the given window. The status is the default, which is what the
-        availability query reads today; consent is the acceptance flow's to add."""
+    def lend(self, item, start, end, status=Loan.Statuses.ACCEPTED):
+        """A hold over the given window, consented to unless a test says otherwise."""
         return Loan.objects.create(
-            item=item, from_member=self.holder, to_member=self.borrower, start_date=start, end_date=end
+            item=item,
+            from_member=self.holder,
+            to_member=self.borrower,
+            start_date=start,
+            end_date=end,
+            status=status,
         )
 
     def reason_for(self, **overrides):
@@ -334,6 +339,16 @@ class UnavailabilityReasonTests(TestCase):
                 day = timezone.localdate() + timedelta(days=offset)
                 item = self.item()
                 self.lend(item, day, day)
+                assert item.get_unavailability_reason() is None
+
+    def test_a_hold_nobody_agreed_to_is_not_a_reason(self):
+        """An unanswered request hides nothing, so one member cannot
+        squat a thing by asking for it, and a refusal never took it anywhere."""
+        today = timezone.localdate()
+        for status in (Loan.Statuses.REQUEST, Loan.Statuses.DECLINED):
+            with self.subTest(status=status):
+                item = self.item()
+                self.lend(item, today, today + timedelta(days=3), status=status)
                 assert item.get_unavailability_reason() is None
 
     def test_the_most_decisive_condition_is_the_one_shown(self):

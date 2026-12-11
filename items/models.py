@@ -5,7 +5,6 @@ it can be borrowed today.
 from django.conf import settings
 from django.db import models
 from django.urls import reverse
-from django.utils import timezone
 from django.utils.formats import date_format
 
 from .managers import ItemManager
@@ -129,12 +128,10 @@ class Item(models.Model):
             return "out of circulation"
 
         latest = None
-        for loan in self.loans.not_completed():
-            # localdate(), not date.today(): "today" means today in the library's own zone.
-            if loan.start_date <= timezone.localdate() <= loan.end_date:
-                # Two holds can cover today when the next member has already asked, so the
-                # honest date is the later one.
-                latest = loan.end_date if latest is None or loan.end_date > latest else latest
+        for loan in self.loans.holding_today():
+            # Two holds can cover today when the next member has already asked, so the
+            # honest date is the later one.
+            latest = loan.end_date if latest is None or loan.end_date > latest else latest
 
         if latest is not None:
             # The date is the part a member can act on, and it comes out of the same loop as the

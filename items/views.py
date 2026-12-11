@@ -38,7 +38,7 @@ class ItemDetailView(DetailView):
         """Adds the windows people have already asked for."""
         context = super().get_context_data(**kwargs)
 
-        loans = self.object.loans.not_completed()
+        loans = self.object.loans.spoken_for()
         loan_dates = []
 
         for loan in loans:

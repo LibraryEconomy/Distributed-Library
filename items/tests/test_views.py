@@ -56,6 +56,17 @@ class ItemDetailTests(TestCase):
         )
         return self.body(item)
 
+    def ask(self, status, start, end):
+        """A request on the page's own item, in the state a test needs."""
+        return Loan.objects.create(
+            item=self.item,
+            from_member=self.item.current_holder,
+            to_member=self.bottomliner,
+            start_date=start,
+            end_date=end,
+            status=status,
+        )
+
     def test_availability_is_a_word(self):
         """This ensures that the raw status code isn't shown."""
         assert "Availability:" in self.body()
@@ -156,6 +167,22 @@ class ItemDetailTests(TestCase):
         """An empty reason adds nothing, so the page of a thing you can borrow reads plainly."""
         assert "needs repair" not in self.body()
 
+    def test_only_the_windows_nobody_refused_are_listed(self):
+        """The dates under the availability line are who a member plans around. A hold the
+        holder agreed to belongs there, and so does a request still waiting on an answer, since
+        a neighbour asking is information. A refusal is not, because it never took the item anywhere."""
+        today = timezone.localdate()
+        agreed = (today + timedelta(days=6), today + timedelta(days=8))
+        pending = (today + timedelta(days=10), today + timedelta(days=12))
+        refused = (today + timedelta(days=14), today + timedelta(days=16))
+        self.ask(Loan.Statuses.ACCEPTED, *agreed)
+        self.ask(Loan.Statuses.REQUEST, *pending)
+        self.ask(Loan.Statuses.DECLINED, *refused)
+        body = self.body()
+        assert f"{date_format(agreed[0])} til {date_format(agreed[1])}" in body
+        assert f"{date_format(pending[0])} til {date_format(pending[1])}" in body
+        assert f"{date_format(refused[0])} til {date_format(refused[1])}" not in body
+
 
 class CatalogListTests(TestCase):
     """The page a newcomer judges the whole library by."""
@@ -184,6 +211,7 @@ class CatalogListTests(TestCase):
             to_member=self.borrower,
             start_date=timezone.localdate(),
             end_date=end,
+            status=Loan.Statuses.ACCEPTED,
         )
         body = self.body()
         assert "datetime.date(" not in body

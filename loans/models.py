@@ -14,15 +14,13 @@ class Loan(models.Model):
     """
 
     class Statuses(models.TextChoices):
-        """The three states a row can be in.
-
-        Only the field's own default ever sets one, which is why an unanswered request is
-        still indistinguishable from a hold nobody has refused.
-        """
+        """The states a row moves through, each named for the act that put it there.
+        Accepted or Declined can be set in the admin interface."""
 
         REQUEST = "rqst", "Requested"
-        ACTIVE = "actv", "Active"
+        ACCEPTED = "acpt", "Accepted"
         COMPLETE = "cmpl", "Completed"
+        DECLINED = "dcln", "Declined"
 
     # Basic fields
     start_date = models.DateField()
