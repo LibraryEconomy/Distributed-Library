@@ -1,13 +1,19 @@
 {% extends "base_generic.html" %}
 
-{% block title %}Add an item{% endblock %}
+{% block title %}{{ view.heading }}{% endblock %}
 
 {% block content %}
-  <h1>Add an item</h1>
+  <h1>{{ view.heading }}</h1>
 
   <form method="post">
     {% csrf_token %}
     {{ form }}
+    <!-- One list serves both custodian fields. They offer the same people, only asked differently. -->
+    <datalist id="member-emails">
+      {% for member in form.current_holder.field.queryset %}
+        <option value="{{ member.email }}">{{ member.get_full_name }}</option>
+      {% endfor %}
+    </datalist>
     <button type="submit">Save the item</button>
   </form>
 {% endblock %}

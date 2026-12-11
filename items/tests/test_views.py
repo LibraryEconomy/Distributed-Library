@@ -251,9 +251,8 @@ class CatalogListTests(TestCase):
 class ItemEditGateTests(TestCase):
     """Who may reach the two pages that write to the catalog.
 
-    Neither view has a form yet, so a librarian who gets past the gate lands on an error rather
-    than a page. What is pinned here is the gate, which is the part deciding whether a member can
-    edit the collection at all.
+    What is pinned here is the gate, which is the part deciding whether a member can edit the
+    collection at all. It runs in ``dispatch``, so a refusal happens before the form is built.
     """
 
     @classmethod
@@ -303,6 +302,7 @@ class ItemCreateTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.type = ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
+        cls.member = User.objects.create_user("raphael@example.com", first_name="Raphael", last_name="Hamato")
         cls.librarian = User.objects.create_user(
             "splinter@example.com", first_name="Splinter", last_name="Yoshi", role=User.Roles.LIBRARIAN
         )
@@ -335,20 +335,73 @@ class ItemCreateTests(TestCase):
         assert item.retired is False
 
     def test_the_form_offers_the_catalog_fields_and_nothing_else(self):
-        """Custody, the exchange date and the deposit tier are not on this form. A librarian who
-        could type a holder would be recording an exchange that never went through the app, which is
-        the record the whole project exists to keep."""
+        """The exchange date and the deposit tier are not on this form. A field on a form implies it
+        does something. Each "nobody" box sits under the address it empties."""
         self.client.force_login(self.librarian)
-        fields = set(self.client.get(reverse("items:create")).context["form"].fields)
-        assert fields == {
+        form = self.client.get(reverse("items:create")).context["form"]
+        order = list(form.fields)
+        assert set(order) == {
             "name",
             "description",
             "notes",
             "item_type",
+            "current_holder",
+            "no_holder",
+            "bottomliner",
+            "no_bottomliner",
             "in_circulation",
             "needs_repair",
             "retired",
         }
+        assert order.index("no_holder") == order.index("current_holder") + 1
+        assert order.index("no_bottomliner") == order.index("bottomliner") + 1
+
+    def test_a_librarian_names_who_arrived_with_it(self):
+        """A thing entering the collection usually already has somebody holding it.
+        The typed email is the lookup and the column ends up pointing at the member."""
+        self.client.force_login(self.librarian)
+        assert self.post(current_holder="raphael@example.com", bottomliner="raphael@example.com").status_code == 302
+        item = Item.objects.get(name="Cordless drill")
+        assert item.current_holder == self.member
+        assert item.bottomliner == self.member
+
+    def test_naming_a_holder_claims_no_handoff(self):
+        """Seeding custody is naming a person. The exchange date means a handoff was confirmed, and
+        nothing was confirmed here."""
+        self.client.force_login(self.librarian)
+        self.post(current_holder="raphael@example.com")
+        assert Item.objects.get(name="Cordless drill").last_exchanged is None
+
+    def test_an_address_that_is_not_a_member_is_refused(self):
+        """The people the page offers are the people the library has, so a typo saves no row and the
+        librarian is told which box is wrong."""
+        self.client.force_login(self.librarian)
+        response = self.post(current_holder="river@example.com")
+        assert response.status_code == 200
+        assert Item.objects.count() == 0
+        assert any("No member has that email address" in e for e in response.context["form"]["current_holder"].errors)
+
+    def test_the_address_is_matched_whichever_way_it_is_typed(self):
+        """Case is not part of an identity, and this is ``CanonicalEmailField`` lowercasing the lookup
+        rather than the form lowercasing the answer."""
+        self.client.force_login(self.librarian)
+        self.post(current_holder="RAPHAEL@Example.com")
+        assert Item.objects.get(name="Cordless drill").current_holder == self.member
+
+    def test_the_page_lists_who_can_be_typed(self):
+        """Typing is only kind if the page shows who is there to be typed, address and name both, in
+        the order a librarian would look for a person rather than an address."""
+        User.objects.create_user("zoe@example.com", first_name="April", last_name="O'Neil")
+        User.objects.create_user("jerry@example.com", first_name="Casey", last_name="Jones")
+        self.client.force_login(self.librarian)
+        response = self.client.get(reverse("items:create"))
+        body = response.content.decode()
+        assert 'list="member-emails"' in body
+        assert "raphael@example.com" in body
+        # April's address sorts last by email and first by name, so the two orders are distinguishable.
+        assert body.index("zoe@example.com") < body.index("jerry@example.com")
+        labels = [label for _, label in response.context["form"]["current_holder"].field.choices]
+        assert "Raphael Hamato <raphael@example.com>" in labels
 
     def test_a_member_posting_creates_no_item(self):
         """The page is not linked for a member, and hiding a link is not the protection."""
@@ -361,6 +414,12 @@ class ItemCreateTests(TestCase):
         self.client.force_login(self.librarian)
         assert self.post(name="").status_code == 200
         assert Item.objects.count() == 0
+
+    def test_the_add_page_says_it_is_adding(self):
+        """One template serves both pages, so the heading is what tells a librarian which job they
+        are on. The nav offers 'Add an item' either way."""
+        self.client.force_login(self.librarian)
+        assert "<h1>Add an item</h1>" in self.client.get(reverse("items:create")).content.decode()
 
 
 class ItemUpdateTests(TestCase):
@@ -393,8 +452,8 @@ class ItemUpdateTests(TestCase):
         return self.client.post(reverse("items:update", args=[self.item.pk]), data)
 
     def test_a_librarian_corrects_an_entry(self):
-        """Only what the form shows moves. Custody is not on the form, so an edit cannot hand the
-        item to somebody who never agreed to hold it."""
+        """Only what the form shows moves. The two custodian boxes are blank on this submit, so the
+        holder the item already had is the holder it keeps."""
         self.client.force_login(self.librarian)
         response = self.post(name="DeWalt cordless drill")
         self.item.refresh_from_db()
@@ -403,6 +462,53 @@ class ItemUpdateTests(TestCase):
         assert self.item.name == "DeWalt cordless drill"
         assert self.item.notes == "Travels with the digital level."
         assert self.item.current_holder_id == self.holder.pk
+
+    def test_an_empty_box_clears_nobody(self):
+        """The realistic submit is a browser posting an empty field, and an empty address is exactly
+        what the export writes for "nobody holds it", so it cannot also mean "take the holder off
+        it". The review sheet resolves the same ambiguity by leaving the column alone, and the form
+        has to answer it the same way or the two ways of editing the catalog disagree."""
+        self.client.force_login(self.librarian)
+        assert self.post(current_holder="", bottomliner="").status_code == 302
+        self.item.refresh_from_db()
+        assert self.item.current_holder == self.holder
+
+    def test_a_librarian_moves_custody_by_typing(self):
+        """Naming somebody else seeds a value, so the exchange date stays empty. The column means a
+        handoff was confirmed, and this one was typed by a third party."""
+        self.client.force_login(self.librarian)
+        assert self.post(current_holder="karai@example.com").status_code == 302
+        self.item.refresh_from_db()
+        assert self.item.current_holder == self.member
+        assert self.item.last_exchanged is None
+
+    def test_saying_nobody_holds_it_clears_both_custodians(self):
+        """The one thing a blank address cannot say. An untouched column keeps its person and a ticked
+        box means a librarian looked and found nobody, which is why the box has to exist."""
+        Item.objects.filter(pk=self.item.pk).update(bottomliner=self.holder)
+        self.client.force_login(self.librarian)
+        assert self.post(no_holder="on", no_bottomliner="on").status_code == 302
+        self.item.refresh_from_db()
+        assert self.item.current_holder is None
+        assert self.item.bottomliner is None
+
+    def test_naming_a_member_and_saying_nobody_is_refused(self):
+        """The two cannot both be a statement, and the librarian is told which box to change rather
+        than having one of their answers quietly dropped."""
+        self.client.force_login(self.librarian)
+        response = self.post(current_holder="karai@example.com", no_holder="on")
+        assert response.status_code == 200
+        self.item.refresh_from_db()
+        assert self.item.current_holder == self.holder
+        assert any("not both" in e for e in response.context["form"]["no_holder"].errors)
+
+    def test_the_edit_page_says_it_is_editing(self):
+        """The heading is the only thing distinguishing the two jobs, since the nav offers Add an item
+        to a librarian on every page."""
+        self.client.force_login(self.librarian)
+        body = self.client.get(reverse("items:update", args=[self.item.pk])).content.decode()
+        assert "<h1>Edit an item</h1>" in body
+        assert "<h1>Add an item</h1>" not in body
 
     def test_a_librarian_retires_a_thing_the_group_voted_out(self):
         """The meeting decides and the sheet records, but the page has to be able to say what the

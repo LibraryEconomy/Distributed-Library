@@ -49,15 +49,19 @@ class ItemDetailView(DetailView):
 
 
 class ItemCreateView(LibrarianRequiredMixin, CreateView):
-    """The page that puts a thing into the catalog. Custody is not asked for here, because a
-    librarian naming a holder would record an exchange that never went through the app."""
+    """The page that puts a thing into the catalog, including who it arrived with.
+
+    Naming a holder seeds a value rather than recording an exchange."""
 
     model = Item
     form_class = ItemForm
+    heading = "Add an item"
 
 
 class ItemUpdateView(LibrarianRequiredMixin, UpdateView):
-    """Corrects the catalog copy, with the same form as creating so custody stays out of reach here too."""
+    """Corrects the catalog copy, with the same form as creating so both pages mean the same thing
+    by an empty box."""
 
     model = Item
     form_class = ItemForm
+    heading = "Edit an item"
