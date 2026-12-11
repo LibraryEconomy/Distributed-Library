@@ -12,6 +12,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
+from django.utils.formats import date_format
 
 from items.models import Item, ItemType
 from loans.models import Loan
@@ -282,14 +283,15 @@ class UnavailabilityReasonTests(TestCase):
         item = Item.objects.create(**defaults)
         if borrowed:
             today = timezone.localdate()
-            Loan.objects.create(
-                item=item,
-                from_member=self.holder,
-                to_member=self.borrower,
-                start_date=today,
-                end_date=today,
-            )
+            self.lend(item, today, today)
         return item
+
+    def lend(self, item, start, end):
+        """A request over the given window. The status is the default, which is what the
+        availability query reads today; consent is the acceptance flow's to add."""
+        return Loan.objects.create(
+            item=item, from_member=self.holder, to_member=self.borrower, start_date=start, end_date=end
+        )
 
     def reason_for(self, **overrides):
         return self.item(**overrides).get_unavailability_reason()
@@ -308,21 +310,31 @@ class UnavailabilityReasonTests(TestCase):
     def test_an_item_that_is_not_here_says_that(self):
         assert self.reason_for(in_circulation=False) == "out of circulation"
 
-    def test_an_item_out_today_says_that(self):
-        assert self.reason_for(borrowed=True) == "on loan"
+    def test_an_item_out_today_says_when_it_is_back(self):
+        """The date is the part a member can act on, and it comes from the same query as the
+        word, so the catalog prints one sentence instead of a word with a tuple beside it."""
+        today = timezone.localdate()
+        assert self.reason_for(borrowed=True) == f"on loan until {date_format(today, 'j M')}"
+
+    def test_the_later_end_is_told_when_two_holds_overlap(self):
+        """The next member can have asked while the current one still has it, so promising the
+        earlier date would send somebody to a thing that is still out."""
+        today = timezone.localdate()
+        later = today + timedelta(days=9)
+        item = self.item()
+        self.lend(item, today, today + timedelta(days=2))
+        self.lend(item, today, later)
+        assert item.get_unavailability_reason() == f"on loan until {date_format(later, 'j M')}"
 
     def test_a_loan_that_does_not_cover_today_is_not_a_reason(self):
-        """Yesterday's loan is history, not an obstacle, and nothing marks it complete."""
-        yesterday = timezone.localdate() - timedelta(days=1)
-        item = self.item()
-        Loan.objects.create(
-            item=item,
-            from_member=self.holder,
-            to_member=self.borrower,
-            start_date=yesterday,
-            end_date=yesterday,
-        )
-        assert item.get_unavailability_reason() is None
+        """Yesterday's loan is history and next week's is a plan, and neither is an obstacle
+        today. This is the rule that keeps the sentence and the word beside it in agreement."""
+        for offset in (-1, 7):
+            with self.subTest(offset=offset):
+                day = timezone.localdate() + timedelta(days=offset)
+                item = self.item()
+                self.lend(item, day, day)
+                assert item.get_unavailability_reason() is None
 
     def test_the_most_decisive_condition_is_the_one_shown(self):
         """Voted out is the group's answer, so it wins over the item's condition."""

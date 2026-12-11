@@ -6,6 +6,7 @@ from django.conf import settings
 from django.db import models
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 
 from .managers import ItemManager
 
@@ -127,10 +128,18 @@ class Item(models.Model):
         if not self.in_circulation:
             return "out of circulation"
 
+        latest = None
         for loan in self.loans.not_completed():
             # localdate(), not date.today(): "today" means today in the library's own zone.
             if loan.start_date <= timezone.localdate() <= loan.end_date:
-                return "on loan"
+                # Two holds can cover today when the next member has already asked, so the
+                # honest date is the later one.
+                latest = loan.end_date if latest is None or loan.end_date > latest else latest
+
+        if latest is not None:
+            # The date is the part a member can act on, and it comes out of the same loop as the
+            # word above it, so the two cannot disagree about whether the item is out.
+            return f"on loan until {date_format(latest, 'j M')}"
 
         return None
 
@@ -146,15 +155,3 @@ class Item(models.Model):
             return self.Availability.UNAVAILABLE
 
         return self.Availability.AVAILABLE
-
-    def get_loan_date_ranges(self):
-        """
-        Return an array of tuples of start and end dates for all non-completed
-        loans on this item's calendar.
-        """
-        date_ranges = []
-
-        for loan in self.loans.not_completed():
-            date_ranges.append((loan.start_date, loan.end_date))
-
-        return date_ranges

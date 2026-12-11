@@ -8,7 +8,6 @@
       <li>
         <a href="{{ item.get_absolute_url }}">{{ item.name }}</a> ({{ item.item_type }}),
         {{ item.get_availability_status.label }}{% with reason=item.get_unavailability_reason %}{% if reason %} — {{ reason }}{% endif %}{% endwith %}
-        {{ item.get_loan_date_ranges }}
       </li>
       {% endfor %}
     </ul>

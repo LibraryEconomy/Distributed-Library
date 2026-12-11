@@ -10,8 +10,10 @@ from datetime import timedelta
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 
 from items.models import Item, ItemType
+from loans.models import Loan
 from users.models import User
 
 
@@ -165,11 +167,28 @@ class CatalogListTests(TestCase):
         Item.objects.create(name="Cordless drill", item_type=cls.tool)
         Item.objects.create(name="Broken curling iron", item_type=cls.tool, retired=True)
         Item.objects.create(name="Stand mixer", item_type=mixer, needs_repair=True)
+        cls.holder = User.objects.create_user("april@example.com", first_name="April", last_name="O'Neil")
+        cls.borrower = User.objects.create_user("casey@example.com", first_name="Casey", last_name="Jones")
 
     def body(self, **query):
         response = self.client.get(reverse("items:inventory"), query)
         assert response.status_code == 200
         return response.content.decode()
+
+    def test_a_thing_that_is_out_says_when_it_is_back(self):
+        """Make sure that members see when a loan is ending in plain English, rather than a datetime object."""
+        end = timezone.localdate() + timedelta(days=3)
+        Loan.objects.create(
+            item=Item.objects.get(name="Cordless drill"),
+            from_member=self.holder,
+            to_member=self.borrower,
+            start_date=timezone.localdate(),
+            end_date=end,
+        )
+        body = self.body()
+        assert "datetime.date(" not in body
+        assert "on loan until" in body
+        assert date_format(end, "j M") in body
 
     def test_a_retired_item_is_not_offered_to_members(self):
         """It stays reachable by its own URL, because a link printed in a digest should not
