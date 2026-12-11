@@ -1,12 +1,25 @@
 {% extends "base_generic.html" %}
+{% load humanize %}
 
 {% block content %}
   <h1>Item: {{ item.name}}</h1>
+
+  {% if item.description %}
+    <p>{{ item.description }}</p>
+  {% endif %}
+  {% if user.is_librarian and item.notes %}
+    <p><strong>Librarian note:</strong> {{ item.notes }}</p>
+  {% endif %}
+  <p><strong>Type:</strong> {{ item.item_type }}</p>
 
   <ul>
       <li>
         {% if user.is_authenticated %}
           <p><strong>Current holder:</strong> {{ item.current_holder|default:"nobody yet" }}</p>
+          <p><strong>Its home is with:</strong> {{ item.bottomliner|default:"nobody yet" }}</p>
+          {% if item.last_exchanged %}
+            <p><strong>Last exchanged:</strong> {{ item.last_exchanged|naturaltime }}</p>
+          {% endif %}
         {% endif %}
         <p><strong>Availability:</strong> {{ item.get_availability_status.label }}{% with reason=item.get_unavailability_reason %}{% if reason %} — {{ reason }}{% endif %}{% endwith %}</p>
       </li>

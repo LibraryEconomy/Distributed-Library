@@ -5,8 +5,11 @@ is the only place a status code leaking into prose, or a librarian's note reachi
 stranger, would actually be noticed.
 """
 
+from datetime import timedelta
+
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from items.models import Item, ItemType
 from users.models import User
@@ -18,28 +21,62 @@ class ItemDetailTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         holder = User.objects.create(first_name="Raphael", last_name="Hamato", email="raphael@example.com")
+        cls.bottomliner = User.objects.create(first_name="Donatello", last_name="Hamato", email="donatello@example.com")
         cls.item = Item.objects.create(
             name="DeWalt cordless drill",
             item_type=ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS),
             current_holder=holder,
+            bottomliner=cls.bottomliner,
             description="Cordless drill with two batteries and a charger.",
             notes="Often borrowed alongside the digital level.",
+            last_exchanged=timezone.now() - timedelta(days=5),
         )
 
-    def body(self):
-        response = self.client.get(self.item.get_absolute_url())
+    def body(self, item=None):
+        response = self.client.get((item or self.item).get_absolute_url())
         assert response.status_code == 200
         return response.content.decode()
+
+    def member_body(self, item=None):
+        """The same page as a member, since the three lines gated on signing in need the
+        control that a stranger's page cannot give them."""
+        self.client.force_login(
+            User.objects.create_user("michelangelo@example.com", first_name="Michelangelo", last_name="Hamato")
+        )
+        return self.body(item)
+
+    def librarian_body(self, item=None):
+        """The same page as stewardship, the only audience ``notes`` is written for."""
+        self.client.force_login(
+            User.objects.create_user(
+                "splinter@example.com", first_name="Splinter", last_name="Yoshi", role=User.Roles.LIBRARIAN
+            )
+        )
+        return self.body(item)
 
     def test_availability_is_a_word(self):
         """This ensures that the raw status code isn't shown."""
         assert "Availability:" in self.body()
         assert "Available" in self.body()
 
-    def test_librarian_notes_stay_off_the_page(self):
-        """description is the member-facing field; notes is where a librarian writes
-        what they would otherwise say out loud at a meeting."""
-        assert "Often borrowed alongside" not in self.body()
+    def test_librarian_notes_are_a_librarian_line(self):
+        """``notes`` is what a librarian would otherwise say out loud at a meeting: useful to the
+        person who handles the thing next, useless or worse to a stranger. The librarian assertion
+        is the control that makes the two absences a gate rather than a template that stopped
+        printing the field."""
+        note = "Often borrowed alongside"
+        assert note not in self.body()
+        assert note not in self.member_body()
+        assert note in self.librarian_body()
+
+    def test_an_empty_note_gives_a_librarian_nothing_to_read(self):
+        """``notes`` is blank by default, and a bold label with nothing after it is the defect the
+        custodian lines already pin."""
+        bare = Item.objects.create(
+            name="Unlabeled thing",
+            item_type=ItemType.objects.create(name="Gadget", category=ItemType.Categories.ELECTRONICS),
+        )
+        assert "Librarian note:" not in self.librarian_body(bare)
 
     def test_the_holder_is_not_named_to_a_stranger(self):
         """Holding something for the library is not what the public page is for; the availability
@@ -51,10 +88,53 @@ class ItemDetailTests(TestCase):
     def test_a_member_sees_who_holds_it(self):
         """The control for the test above: a member does see the line, so a stranger not seeing it
         is the gate rather than a row that stopped rendering."""
-        self.client.force_login(
-            User.objects.create_user("michelangelo@example.com", first_name="Michelangelo", last_name="Hamato")
+        assert "Raphael" in self.member_body()
+
+    def test_the_description_reaches_the_page(self):
+        """What the thing is, in the librarian's own words: the field a member decides on, so it
+        cannot be the one the page leaves out."""
+        assert "two batteries and a charger" in self.body()
+
+    def test_the_page_says_what_kind_of_thing_it_is(self):
+        """Both halves of the type arrive from ``ItemType.__str__``: what it is, and which category
+        the library files it under. The item's own name is lowercase, so this string can only be
+        the type rendering."""
+        assert "Drill (Building/Power tools)" in self.body()
+
+    def test_a_member_sees_whose_home_the_item_keeps(self):
+        """Whom to bring it back to, and whom to ask about the thing itself: the bottomliner is
+        the one most likely to know its quirks."""
+        assert "Donatello" in self.member_body()
+
+    def test_the_bottomliner_is_not_named_to_a_stranger(self):
+        """A member-only line, like the holder's. The control above is what makes this a gate
+        rather than an absence."""
+        assert "Donatello" not in self.body()
+        assert "donatello@example.com" not in self.body()
+
+    def test_the_last_exchange_is_a_date_a_member_can_read(self):
+        """Recent means popular, which is the reason to show it, so the relative form is the
+        point rather than the timestamp."""
+        # humanize separates the number from the unit with a non-breaking space, which str.split
+        # treats as whitespace and collapses.
+        body = " ".join(self.member_body().split())
+        assert "5 days ago" in body
+
+    def test_no_last_exchange_line_before_anything_was_exchanged(self):
+        """Nothing writes the column yet, so an item nobody has taken must say nothing rather
+        than render an empty label or an epoch date."""
+        Item.objects.filter(pk=self.item.pk).update(last_exchanged=None)
+        assert "Last exchanged" not in self.member_body()
+
+    def test_an_item_with_neither_custodian_says_so_twice(self):
+        """An item can legally have no holder and no bottomliner, which is where an imported thing
+        sits until somebody claims it. A blank after a colon reads like a broken page."""
+        item = Item.objects.create(
+            name="Folding table", item_type=ItemType.objects.create(name="Table", category=ItemType.Categories.CAMPING)
         )
-        assert "Raphael" in self.body()
+        self.client.force_login(User.objects.create_user("casey@example.com", first_name="Casey", last_name="Jones"))
+        body = self.client.get(item.get_absolute_url()).content.decode()
+        assert body.count("nobody yet") == 2, "one per custodian line, or a blank is passing for an answer"
 
     def test_a_broken_item_says_why_it_is_unavailable(self):
         """The word Available or Unavailable alone cannot tell a member anything they can act on."""
