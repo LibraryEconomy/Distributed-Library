@@ -17,9 +17,11 @@ class LoansManager(models.Manager):
             **kwargs,
         )
 
-    def spoken_for(self, **kwargs):
-        """The windows to warn a member away from: nobody refused these and nobody closed them."""
-        return self.exclude(
-            status__in=[self.model.Statuses.COMPLETE, self.model.Statuses.DECLINED],
-            **kwargs,
-        )
+    def agreed(self, **kwargs):
+        """Holds a holder said yes to whose window has not passed.
+
+        What the item page lists, so a member sees the item's near future. A pending ask is not here
+        because nobody has agreed to those dates, and a window that has passed is not here because it
+        says nothing about whether the item can be borrowed next.
+        """
+        return self.filter(status=self.model.Statuses.ACCEPTED, end_date__gte=timezone.localdate(), **kwargs)

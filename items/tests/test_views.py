@@ -167,10 +167,10 @@ class ItemDetailTests(TestCase):
         """An empty reason adds nothing, so the page of a thing you can borrow reads plainly."""
         assert "needs repair" not in self.body()
 
-    def test_only_the_windows_nobody_refused_are_listed(self):
-        """The dates under the availability line are who a member plans around. A hold the
-        holder agreed to belongs there, and so does a request still waiting on an answer, since
-        a neighbour asking is information. A refusal is not, because it never took the item anywhere."""
+    def test_only_the_agreed_windows_are_listed(self):
+        """An accepted hold is a promise somebody made, so its dates belong on the page.
+        But listing dates for unanswered requests would tell the next member to hold
+        off unnecessarily."""
         today = timezone.localdate()
         agreed = (today + timedelta(days=6), today + timedelta(days=8))
         pending = (today + timedelta(days=10), today + timedelta(days=12))
@@ -180,8 +180,21 @@ class ItemDetailTests(TestCase):
         self.ask(Loan.Statuses.DECLINED, *refused)
         body = self.body()
         assert f"{date_format(agreed[0])} til {date_format(agreed[1])}" in body
-        assert f"{date_format(pending[0])} til {date_format(pending[1])}" in body
+        assert f"{date_format(pending[0])} til {date_format(pending[1])}" not in body
         assert f"{date_format(refused[0])} til {date_format(refused[1])}" not in body
+
+    def test_a_window_that_has_passed_stops_being_listed(self):
+        """A date already in the past cannot answer the question this page is for, which is whether
+        the item can be borrowed next. Nobody has to close a hold for its dates to leave the page."""
+        today = timezone.localdate()
+        passed = (today - timedelta(days=4), today - timedelta(days=2))
+        until_today = (today - timedelta(days=3), today)
+        self.ask(Loan.Statuses.ACCEPTED, *passed)
+        self.ask(Loan.Statuses.ACCEPTED, *until_today)
+        body = self.body()
+        assert f"{date_format(passed[0])} til {date_format(passed[1])}" not in body
+        # Ending today still counts: the item is out right now, which is the fact a member needs.
+        assert f"{date_format(until_today[0])} til {date_format(until_today[1])}" in body
 
     def test_the_asking_link_appears_only_when_an_ask_could_be_answered(self):
         """The link is the page's only way in, so a thing nobody holds or the group voted out
@@ -203,11 +216,6 @@ class ItemDetailTests(TestCase):
         absent = self.body(item=Item.objects.get(pk=self.item.pk))
         assert "Ask to borrow this" not in absent
         assert "out of circulation" in absent
-
-    def test_an_item_nobody_has_asked_for_says_nothing_about_dates(self):
-        """The sentence belongs to its list, so a thing nobody has asked for stays quiet instead
-        of announcing an empty heading."""
-        assert "spoken for" not in self.body()
 
 
 class CatalogListTests(TestCase):

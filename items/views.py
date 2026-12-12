@@ -30,15 +30,15 @@ class ItemListView(ListView):
 
 
 class ItemDetailView(DetailView):
-    """One item, and the dates it is already spoken for."""
+    """One item, and the dates people have agreed to for borrowing it."""
 
     model = Item
 
     def get_context_data(self, **kwargs):
-        """Adds the windows people have already asked for."""
+        """Adds the windows a holder has said yes to."""
         context = super().get_context_data(**kwargs)
 
-        loans = self.object.loans.spoken_for()
+        loans = self.object.loans.agreed()
         loan_dates = []
 
         for loan in loans:
