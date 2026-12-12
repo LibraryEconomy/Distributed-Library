@@ -4,6 +4,7 @@ uv run invoke lint          # check formatting + lint, no changes
 uv run invoke format        # fix formatting + lint autofixables
 uv run invoke test          # pytest (tests that touch the DB need postgres running)
 uv run invoke check         # django system checks
+uv run invoke check-migrations  # the migrations match the models?
 uv run invoke makemigrations
 uv run invoke migrate
 uv run invoke superuser
@@ -47,6 +48,15 @@ def test(context):
 def check(context):
     """Run Django's system checks (catches things pytest won't)."""
     context.run("python manage.py check", echo=True)
+
+
+@task
+def check_migrations(context):
+    """Report whether the migrations match the models without writing any, exit 1 if they don't.
+
+    The gate a model change has to pass. `makemigrations` is the thing that closes it.
+    """
+    context.run("python manage.py makemigrations --check --dry-run", echo=True)
 
 
 @task
