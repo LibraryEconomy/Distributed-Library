@@ -105,13 +105,26 @@ class Item(models.Model):
     def get_absolute_url(self):
         return reverse("items:detail", args=[str(self.id)])
 
-    def can_be_requested(self):
-        """Whether a request for this item has anybody to ask.
+    def ask_refusal(self):
+        """Why an ask for this item would go nowhere, or None when it could be answered.
 
-        The holder is the one who accepts a request, so an item whose custody is
-        unknown cannot be requested until somebody is named for it.
+        The sentence form of ``can_be_requested()``, and the two read the same columns so they
+        cannot disagree. The same pair ``get_availability_status()`` and
+        ``get_unavailability_reason()`` are.
         """
-        return self.current_holder is not None
+        if self.retired:
+            return f"The group voted {self.name} out of the collection, so it is not lent out."
+        if self.needs_repair:
+            return f"{self.name} needs repair, so nobody can borrow it yet."
+        if not self.in_circulation:
+            return f"{self.name} is not here to borrow, so there would be nothing to hand over."
+        if self.current_holder is None:
+            return f"{self.name} has no holder yet, so there's nobody to ask."
+        return None
+
+    def can_be_requested(self):
+        """Whether an ask for this item could be answered at all."""
+        return self.ask_refusal() is None
 
     def get_unavailability_reason(self):
         """Why the item cannot be borrowed, or None if it can.

@@ -183,6 +183,32 @@ class ItemDetailTests(TestCase):
         assert f"{date_format(pending[0])} til {date_format(pending[1])}" in body
         assert f"{date_format(refused[0])} til {date_format(refused[1])}" not in body
 
+    def test_the_asking_link_appears_only_when_an_ask_could_be_answered(self):
+        """The link is the page's only way in, so a thing nobody holds or the group voted out
+        offers nothing rather than a form that would turn the member away."""
+        assert "Ask to borrow this" in self.body()
+        Item.objects.filter(pk=self.item.pk).update(retired=True)
+        assert "Ask to borrow this" not in self.body(item=Item.objects.get(pk=self.item.pk))
+        Item.objects.filter(pk=self.item.pk).update(retired=False, current_holder=None)
+        assert "Ask to borrow this" not in self.body(item=Item.objects.get(pk=self.item.pk))
+
+    def test_an_item_that_cannot_be_borrowed_offers_no_link(self):
+        """The page still offers a reason for why an item can't be borrowed, whether it is
+        broken or carried off by someone who moved. The option to ask for it no longer exists."""
+        Item.objects.filter(pk=self.item.pk).update(needs_repair=True)
+        broken = self.body(item=Item.objects.get(pk=self.item.pk))
+        assert "Ask to borrow this" not in broken
+        assert "needs repair" in broken
+        Item.objects.filter(pk=self.item.pk).update(needs_repair=False, in_circulation=False)
+        absent = self.body(item=Item.objects.get(pk=self.item.pk))
+        assert "Ask to borrow this" not in absent
+        assert "out of circulation" in absent
+
+    def test_an_item_nobody_has_asked_for_says_nothing_about_dates(self):
+        """The sentence belongs to its list, so a thing nobody has asked for stays quiet instead
+        of announcing an empty heading."""
+        assert "spoken for" not in self.body()
+
 
 class CatalogListTests(TestCase):
     """The page a newcomer judges the whole library by."""
@@ -191,9 +217,11 @@ class CatalogListTests(TestCase):
     def setUpTestData(cls):
         cls.tool = ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
         mixer = ItemType.objects.create(name="Stand mixer", category=ItemType.Categories.KITCHEN)
+        chair = ItemType.objects.create(name="Folding wheelchair", category=ItemType.Categories.MEDICAL)
         Item.objects.create(name="Cordless drill", item_type=cls.tool)
         Item.objects.create(name="Broken curling iron", item_type=cls.tool, retired=True)
         Item.objects.create(name="Stand mixer", item_type=mixer, needs_repair=True)
+        Item.objects.create(name="Folding wheelchair", item_type=chair, in_circulation=False)
         cls.holder = User.objects.create_user("april@example.com", first_name="April", last_name="O'Neil")
         cls.borrower = User.objects.create_user("casey@example.com", first_name="Casey", last_name="Jones")
 
@@ -238,6 +266,13 @@ class CatalogListTests(TestCase):
         body = self.body()
         assert "Stand mixer" in body
         assert "needs repair" in body
+
+    def test_an_item_held_elsewhere_stays_listed_and_says_so(self):
+        """Only retirement hides a row. A thing upstate with somebody is still the library's, and
+        a member has to be able to read that rather than wonder whether it was ever here"""
+        body = self.body()
+        assert "Folding wheelchair" in body
+        assert "out of circulation" in body
 
     def test_the_annotation_travels_with_its_own_row(self):
         """Three items, one broken. An annotation printed on every row is decoration that teaches

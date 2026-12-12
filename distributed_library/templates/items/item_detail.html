@@ -26,13 +26,17 @@
   </ul>
   <br>
   <!-- This is where the data for the calendar element will go, just as an example on how to access it. -->
-  <p>Loans currently exist for the following dates:</p>
-  {% for start, end in loan_dates %}
-    <li>
-      <p>{{ start }} til {{ end }}</p>
-    </li>
-  {% endfor %}
-  <p><a href="{% url 'loans:create' item_id=item.id %}">Request to loan this item</a></p>
+  {% if loan_dates %}
+    <p>These dates are already spoken for:</p>
+    {% for start, end in loan_dates %}
+      <li>
+        <p>{{ start }} til {{ end }}</p>
+      </li>
+    {% endfor %}
+  {% endif %}
+  {% if item.can_be_requested %}
+    <p><a href="{% url 'loans:create' item_id=item.id %}">Ask to borrow this</a></p>
+  {% endif %}
 
   {% if user.is_librarian %}
     <p><a href="{% url 'items:update' item.pk %}">Edit this item</a></p>

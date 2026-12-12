@@ -104,10 +104,31 @@ class ItemTests(SimpleTestCase):
         assert item.current_holder_id is None
         assert item.bottomliner_id is None
 
-    def test_only_an_item_with_a_holder_can_be_requested(self):
-        """A request is answered by the holder, so custody is a precondition."""
+    def test_an_ask_needs_a_holder_and_a_borrowable_item(self):
+        """A request is answered by the holder, so custody is a precondition, and a thing voted
+        out, broken, or carried off by somebody who moved away is not borrowable no matter whose
+        shelf it is on."""
         assert unsaved_item().can_be_requested() is True
+        assert unsaved_item(retired=True).can_be_requested() is False
+        assert unsaved_item(needs_repair=True).can_be_requested() is False
+        assert unsaved_item(in_circulation=False).can_be_requested() is False
         assert unsaved_item(current_holder=None).can_be_requested() is False
+
+    def test_the_ask_refusal_and_the_boolean_read_the_same_columns(self):
+        """``ask_refusal()`` is the sentence and ``can_be_requested()`` is the yes or no beside it,
+        so the page's link and the form's refusal cannot point different ways. The vote is the
+        most decisive, so a retired thing with nobody named for it says that first."""
+        for overrides in (
+            {},
+            {"retired": True},
+            {"needs_repair": True},
+            {"in_circulation": False},
+            {"current_holder": None},
+        ):
+            item = unsaved_item(**overrides)
+            assert (item.ask_refusal() is None) is item.can_be_requested()
+            assert bool(item.ask_refusal()) is bool(overrides)
+        assert "voted" in unsaved_item(retired=True, current_holder=None).ask_refusal()
 
 
 class CustodyTests(TestCase):

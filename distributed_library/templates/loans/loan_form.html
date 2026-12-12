@@ -1,11 +1,13 @@
 {% extends "base_generic.html" %}
 
-{% block title %}Loan Request{% endblock %}
+{% block title %}Ask to borrow {{ view.item.name }}{% endblock %}
 
 {% block content %}
+  <h1>Ask to borrow {{ view.item.name }}</h1>
+
   <form method="post">
     {% csrf_token %}
     {{ form }}
-    <button type="submit">Request loan</button>
+    <button type="submit">Ask for it</button>
   </form>
 {% endblock %}
