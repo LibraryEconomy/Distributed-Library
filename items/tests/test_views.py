@@ -108,7 +108,7 @@ class ItemDetailTests(TestCase):
         cannot be the one the page leaves out."""
         assert "two batteries and a charger" in self.body()
 
-    def test_the_page_says_what_kind_of_thing_it_is(self):
+    def test_the_page_says_what_kind_of_item_it_is(self):
         """Both halves of the type arrive from ``ItemType.__str__``: what it is, and which category
         the library files it under. The item's own name is lowercase, so this string can only be
         the type rendering."""
@@ -238,7 +238,7 @@ class CatalogListTests(TestCase):
         assert response.status_code == 200
         return response.content.decode()
 
-    def test_a_thing_that_is_out_says_when_it_is_back(self):
+    def test_an_item_that_is_out_says_when_it_is_back(self):
         """Make sure that members see when a loan is ending in plain English, rather than a datetime object."""
         end = timezone.localdate() + timedelta(days=3)
         Loan.objects.create(
@@ -553,7 +553,7 @@ class ItemUpdateTests(TestCase):
         assert "<h1>Edit an item</h1>" in body
         assert "<h1>Add an item</h1>" not in body
 
-    def test_a_librarian_retires_a_thing_the_group_voted_out(self):
+    def test_a_librarian_retires_an_item_the_group_voted_out(self):
         """The meeting decides and the sheet records, but the page has to be able to say what the
         sheet already knows."""
         self.client.force_login(self.librarian)

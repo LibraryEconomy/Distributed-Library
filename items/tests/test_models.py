@@ -245,7 +245,7 @@ class ItemTypeUniquenessTests(TestCase):
         with self.assertRaises(IntegrityError), transaction.atomic():
             ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
 
-    def test_one_name_can_cover_two_different_things(self):
+    def test_one_name_can_cover_two_different_types(self):
         """One name, two objects: "Router" for woodworking and "Router" for a network
         are different things, which is why the category is part of the key."""
         ItemType.objects.create(name="Router", category=ItemType.Categories.TOOLS)
