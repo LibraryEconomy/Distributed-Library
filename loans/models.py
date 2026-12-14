@@ -30,11 +30,12 @@ class Loan(models.Model):
     exchanged = models.BooleanField(default=False)
 
     # Relational fields
-    item = models.ForeignKey("items.Item", related_name="loans", on_delete=models.CASCADE)
+    # PROTECT, not CASCADE: keep the record of the exchange, whichever end gets deleted.
+    item = models.ForeignKey("items.Item", related_name="loans", on_delete=models.PROTECT)
 
-    from_member = models.ForeignKey(settings.AUTH_USER_MODEL, related_name="loans_as_lender", on_delete=models.CASCADE)
+    from_member = models.ForeignKey(settings.AUTH_USER_MODEL, related_name="loans_as_lender", on_delete=models.PROTECT)
 
-    to_member = models.ForeignKey(settings.AUTH_USER_MODEL, related_name="loans_as_borrower", on_delete=models.CASCADE)
+    to_member = models.ForeignKey(settings.AUTH_USER_MODEL, related_name="loans_as_borrower", on_delete=models.PROTECT)
 
     # Choice fields
     status = models.CharField(max_length=4, default=Statuses.REQUEST, choices=Statuses.choices, blank=False)
