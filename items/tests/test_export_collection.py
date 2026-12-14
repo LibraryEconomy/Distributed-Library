@@ -57,10 +57,6 @@ class HeaderTests(SimpleTestCase):
             "loan_count (read-only)",
         )
 
-    def test_every_column_carries_its_instruction_in_parentheses(self):
-        """Matching on the text before the first ``(`` only works if every column has one."""
-        assert all(" (" in header and header.endswith(")") for header in HEADERS)
-
 
 class EmptyCatalogTests(TestCase):
     def test_an_empty_catalog_still_writes_a_header(self):

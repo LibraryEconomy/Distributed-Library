@@ -265,7 +265,10 @@ class CatalogListTests(TestCase):
         assert "Broken curling iron" not in self.body(q="curling")
 
     def test_searching_still_finds_what_the_library_kept(self):
+        """A search has to leave something out as well as in. Presence alone is just as true when
+        the filter is gone, which is how a ``q=`` that ignores ``q=`` passes every test here."""
         assert "Cordless drill" in self.body(q="drill")
+        assert "Stand mixer" not in self.body(q="drill")
 
     def test_a_broken_item_stays_listed_and_says_what_is_wrong(self):
         """Hide the gone-for-good but keep the fixable findable and marked,

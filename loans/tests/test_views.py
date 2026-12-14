@@ -29,11 +29,11 @@ class LoanCreateTests(TestCase):
         cls.drill_type = ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
         cls.wheelchair_type = ItemType.objects.create(name="Wheelchair", category=ItemType.Categories.MEDICAL)
 
-    def request(self, item, **overrides):
+    def request(self, item, follow=False, **overrides):
         self.client.force_login(self.member)
         data = {"start_date": self.START, "end_date": self.END}
         data.update(overrides)
-        return self.client.post(reverse("loans:create", args=[item.pk]), data)
+        return self.client.post(reverse("loans:create", args=[item.pk]), data, follow=follow)
 
     def held_wheelchair(self):
         """The kind of thing the library exists for, and it is costly to replace."""
@@ -67,6 +67,24 @@ class LoanCreateTests(TestCase):
         body = self.client.get(reverse("loans:create", args=[item.pk])).content.decode()
         assert "<h1>Ask to borrow Folding wheelchair</h1>" in body
         assert "Ask for it" in body
+
+    def test_a_successful_ask_lands_back_on_the_item(self):
+        """The request is only worth making if the member can see it, and the item page is where
+        the holds on an item are listed."""
+        item = self.held_wheelchair()
+        response = self.request(item)
+
+        assert response.status_code == 302
+        assert response["Location"] == reverse("items:detail", args=[item.pk])
+
+    def test_the_member_is_told_who_was_asked(self):
+        """The app initiates the exchange, so the page says the ask went to a named neighbor
+        rather than into a queue. Read off the message rather than the HTML, because what the
+        app promised is the sentence and not how the template escaped the apostrophe."""
+        item = self.held_wheelchair()
+        response = self.request(item, follow=True)
+
+        assert "Asked April O'Neil for Folding wheelchair." in [str(m) for m in response.context["messages"]]
 
     def test_the_window_is_picked_from_a_calendar(self):
         """Typing a date by hand is the worst way to answer this question, so both boxes are the

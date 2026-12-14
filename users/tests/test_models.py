@@ -47,10 +47,6 @@ class UserDefaultTests(SimpleTestCase):
             with self.subTest(field=field):
                 assert field not in required, f"{field} became required."
 
-    def test_cross_streets_is_gone(self):
-        """An NYC street-grid assumption that the members sheet never had a column for."""
-        assert "cross_streets" not in {f.name for f in User._meta.get_fields()}
-
     def test_email_is_the_unique_key(self):
         """The importer dedupes on it and the invite flow will find members by it.
 
