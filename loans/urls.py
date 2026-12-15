@@ -7,4 +7,5 @@ from . import views
 app_name = "Loans"
 urlpatterns = [
     path("<int:item_id>/create/", views.LoanCreateView.as_view(), name="create"),
+    path("<str:token>/accept/", views.LoanAcceptView.as_view(), name="accept"),
 ]

@@ -1,15 +1,13 @@
-"""Tests for asking to borrow something.
+"""Tests for asking to borrow something, and for the holder answering.
 
 The request page is the one place that reads an item's holder, so every branch of the ask is
-covered here: an item somebody is holding and could lend, and all of the reasons an ask
-would go nowhere.
-"""
+covered here."""
 
-from datetime import date
+from datetime import date, timedelta
 
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.urls import reverse
-from django.utils import translation
+from django.utils import timezone, translation
 
 from items.models import Item, ItemType
 from loans.models import Loan
@@ -44,16 +42,15 @@ class LoanCreateTests(TestCase):
         )
 
     def test_any_member_may_ask_for_any_item(self):
-        """Whose turn it is to hold a thing is not the ask page's question, so the only gate is
+        """Whose turn it is to hold an item is not the ask page's question, so the only gate is
         signing in."""
         item = self.held_wheelchair()
         assert self.request(item).status_code == 302
         assert Loan.objects.get(item=item).to_member == self.member
 
     def test_the_form_offers_the_window_and_nothing_else(self):
-        """``status``, ``exchanged`` and the dates a hold owns are not on this form. A field on a
-        form implies it does something, and a member setting their own ``acpt`` would be the
-        holder consenting for the holder."""
+        """A field on a form implies it does something, and a member setting
+        their own ``acpt`` would be the holder consenting for the holder."""
         item = self.held_wheelchair()
         self.client.force_login(self.member)
         form = self.client.get(reverse("loans:create", args=[item.pk])).context["form"]
@@ -182,3 +179,140 @@ class LoanCreateTests(TestCase):
         loan = Loan.objects.get(item=item)
         assert (loan.start_date, loan.end_date) == (self.START, self.END)
         assert loan.status == Loan.Statuses.REQUEST
+
+
+class LoanAcceptTests(TestCase):
+    """The link the holder answers, from the page inward.
+
+    Nobody signs in to use it, so the token is the whole authorization and these tests ask what a
+    stranger with a guessed link can do, and what a mail scanner that follows links can do.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.holder = User.objects.create(first_name="April", last_name="O'Neil", email="april@example.com")
+        cls.member = User.objects.create(first_name="Casey", last_name="Jones", email="casey@example.com")
+        cls.drill_type = ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
+        cls.item = Item.objects.create(
+            name="DeWalt cordless drill", item_type=cls.drill_type, current_holder=cls.holder
+        )
+
+    def ask(self, **overrides):
+        """A request open for an answer today, which is the state the holder finds the link in."""
+        today = timezone.localdate()
+        data = {
+            "item": self.item,
+            "from_member": self.holder,
+            "to_member": self.member,
+            "start_date": today - timedelta(days=1),
+            "end_date": today + timedelta(days=2),
+        }
+        data.update(overrides)
+        return Loan.objects.create(**data)
+
+    def link(self, loan):
+        return reverse("loans:accept", args=[loan.answer_token()])
+
+    def status(self, loan):
+        """Read the row rather than the page, which is where the answer actually lives."""
+        return Loan.objects.get(pk=loan.pk).status
+
+    def test_the_link_opens_without_an_account(self):
+        """The holder is a neighbor reading their mail, not a member of this site's session, and
+        the link is what proves who they are."""
+        loan = self.ask()
+        response = self.client.get(self.link(loan))
+
+        assert response.status_code == 200
+        assert "Casey Jones" in response.content.decode()
+
+    def test_the_page_shows_no_email_address(self):
+        """The app introduces the two and stays on the thread. The page hands over a name and
+        never an email address, which is why the mail exists."""
+        loan = self.ask()
+        body = self.client.get(self.link(loan)).content.decode()
+
+        assert "casey@example.com" not in body
+        assert "april@example.com" not in body
+
+    def test_reading_the_link_does_not_answer_it(self):
+        """A mail scanner follows every link in a message it delivers, and if opening the page
+        recorded a yes then the scanner consented on the holder's behalf."""
+        loan = self.ask()
+        assert self.client.get(self.link(loan)).status_code == 200
+        assert self.status(loan) == Loan.Statuses.REQUEST
+
+    def test_saying_yes_records_the_hold(self):
+        """The one write this page has, and the reason the flow exists."""
+        loan = self.ask()
+        assert self.client.post(self.link(loan), {}).status_code == 302
+        assert self.status(loan) == Loan.Statuses.ACCEPTED
+
+    def test_a_yes_lands_back_on_the_item(self):
+        """The holder has nothing left to do here, and the item page is where the arrangement
+        they just agreed to is visible."""
+        loan = self.ask()
+        response = self.client.post(self.link(loan), {})
+
+        assert response["Location"] == reverse("items:detail", args=[self.item.pk])
+
+    def test_the_holder_is_told_the_answer_was_recorded(self):
+        """Silence after a click is indistinguishable from a broken button. Read off the message
+        rather than the HTML, since what was promised is the sentence."""
+        loan = self.ask()
+        response = self.client.post(self.link(loan), {}, follow=True)
+
+        assert "You said yes to lending DeWalt cordless drill." in [str(m) for m in response.context["messages"]]
+
+    def test_a_forged_link_opens_nothing(self):
+        """Somebody guessing at a token must not be able to consent for a holder, by reading the
+        page or by posting to it."""
+        loan = self.ask()
+        token = loan.answer_token()
+        forged = f"{token[:-1]}{'a' if token[-1] != 'a' else 'b'}"
+        url = reverse("loans:accept", args=[forged])
+
+        assert self.client.get(url).status_code == 404
+        assert self.client.post(url, {}).status_code == 404
+        assert self.status(loan) == Loan.Statuses.REQUEST
+
+    def test_a_request_whose_dates_have_passed_cannot_be_answered(self):
+        """A yes to dates already gone would be a hold nobody can honor, and the window closes
+        without anyone having to notice it closed."""
+        today = timezone.localdate()
+        loan = self.ask(start_date=today - timedelta(days=9), end_date=today - timedelta(days=7))
+        assert self.client.post(self.link(loan), {}).status_code == 302
+        assert self.status(loan) == Loan.Statuses.REQUEST
+
+    def test_a_closed_request_shows_why_and_offers_no_button(self):
+        """A holder opening an old link deserves the reason rather than a button that cannot work,
+        and the reason is the sentence the model already has."""
+        loan = self.ask(status=Loan.Statuses.DECLINED)
+        body = self.client.get(self.link(loan)).content.decode()
+
+        assert "already answered this request for DeWalt cordless drill" in body
+        assert 'type="submit"' not in body
+
+    def test_a_late_click_does_not_reopen_a_hold_a_librarian_closed(self):
+        """The row a holder answers may have moved on while the page sat open. Their click is
+        theirs to make, while reopening a closed exchange is not."""
+        loan = self.ask(status=Loan.Statuses.COMPLETE)
+        assert self.client.post(self.link(loan), {}).status_code == 302
+        assert self.status(loan) == Loan.Statuses.COMPLETE
+
+    def test_a_post_without_the_form_token_is_refused(self):
+        """Consent is the act this page performs, so a foreign page must not be able to make a
+        holder's browser post a link they merely have open."""
+        loan = self.ask()
+        enforcing = Client(enforce_csrf_checks=True)
+
+        assert enforcing.post(self.link(loan), {}).status_code == 403
+        assert self.status(loan) == Loan.Statuses.REQUEST
+
+    def test_the_button_is_submittable_by_a_real_browser(self):
+        """The other half: the page has to hand a browser the token Django will demand, or the
+        holder clicks Accept and is refused by the very middleware the last test relies on."""
+        loan = self.ask()
+        body = self.client.get(self.link(loan)).content.decode()
+
+        assert 'name="csrfmiddlewaretoken"' in body

@@ -1,0 +1,19 @@
+{% extends "base_generic.html" %}
+
+{% block content %}
+  <h1>Answer the request for {{ loan.item.name }}</h1>
+
+  <p>
+    <strong>{{ loan.to_member.get_full_name }}</strong> would like to borrow
+    <strong>{{ loan.item.name }}</strong> from {{ loan.start_date }} til {{ loan.end_date }}.
+  </p>
+
+  {% if refusal %}
+    <p>{{ refusal }}</p>
+  {% else %}
+    <form method="post">
+      {% csrf_token %}
+      <input type="submit" value="Accept this request">
+    </form>
+  {% endif %}
+{% endblock %}
