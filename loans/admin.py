@@ -1,4 +1,4 @@
-"""Loans in the admin, which so far is the only way a status gets set."""
+"""Loans in the admin, where a status can be set by hand."""
 
 from django.contrib import admin
 

@@ -16,8 +16,7 @@ class Loan(models.Model):
     """
 
     class Statuses(models.TextChoices):
-        """The states a row moves through, each named for the act that put it there.
-        Accepted or Declined can be set in the admin interface."""
+        """The states a row moves through, each named for the act that put it there."""
 
         REQUEST = "rqst", "Requested"
         ACCEPTED = "acpt", "Accepted"
