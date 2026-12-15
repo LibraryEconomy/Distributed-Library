@@ -1,0 +1,25 @@
+{% extends "base_generic.html" %}
+
+{% block content %}
+  <h1>Decline the request for {{ loan.item.name }}</h1>
+
+  <p>
+    <strong>{{ loan.to_member.get_full_name }}</strong> would like to borrow
+    <strong>{{ loan.item.name }}</strong> from {{ loan.start_date }} til {{ loan.end_date }}.
+  </p>
+
+  {% if refusal %}
+    <p>{{ refusal }}</p>
+  {% else %}
+    <form method="post">
+      {% csrf_token %}
+      <label for="{{ form.decline_reason.id_for_label }}">{{ form.decline_reason.label }}</label>
+      <div>{{ form.decline_reason }}</div>
+      <div>{{ form.decline_reason.help_text }}</div>
+      {% for error in form.decline_reason.errors %}
+        <div>{{ error }}</div>
+      {% endfor %}
+      <input type="submit" value="Decline this request">
+    </form>
+  {% endif %}
+{% endblock %}

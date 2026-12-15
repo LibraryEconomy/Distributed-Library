@@ -42,6 +42,9 @@ class Loan(models.Model):
     # Choice fields
     status = models.CharField(max_length=4, default=Statuses.REQUEST, choices=Statuses.choices, blank=False)
 
+    # An optional field for the holder of an item to say why they are declining a borrow request.
+    decline_reason = models.CharField(max_length=300, blank=True)
+
     # Add our custom manager for this class for convenient query methods.
     objects = LoansManager()
 

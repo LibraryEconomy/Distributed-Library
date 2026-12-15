@@ -235,6 +235,14 @@ class LoanAcceptTests(TestCase):
         assert "casey@example.com" not in body
         assert "april@example.com" not in body
 
+    def test_the_yes_page_offers_no_box(self):
+        """A yes has nothing to explain, and a box here could only ever be thrown away, so the page
+        that records consent carries one control and nothing else."""
+        loan = self.ask()
+        body = self.client.get(self.link(loan)).content.decode()
+
+        assert 'name="decline_reason"' not in body
+
     def test_reading_the_link_does_not_answer_it(self):
         """A mail scanner follows every link in a message it delivers, and if opening the page
         recorded a yes then the scanner consented on the holder's behalf."""
@@ -312,6 +320,189 @@ class LoanAcceptTests(TestCase):
     def test_the_button_is_submittable_by_a_real_browser(self):
         """The other half: the page has to hand a browser the token Django will demand, or the
         holder clicks Accept and is refused by the very middleware the last test relies on."""
+        loan = self.ask()
+        body = self.client.get(self.link(loan)).content.decode()
+
+        assert 'name="csrfmiddlewaretoken"' in body
+
+
+class LoanDeclineTests(TestCase):
+    """This is the other half of the path a holder can take when answering
+    a request to borrow an item, the case where they decline.
+
+    This page is held to the same standard as the accept page by the same kinds of tests.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.holder = User.objects.create(first_name="April", last_name="O'Neil", email="april@example.com")
+        cls.member = User.objects.create(first_name="Casey", last_name="Jones", email="casey@example.com")
+        cls.drill_type = ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
+        cls.item = Item.objects.create(
+            name="DeWalt cordless drill", item_type=cls.drill_type, current_holder=cls.holder
+        )
+
+    def ask(self, **overrides):
+        """A request open for an answer today, which is the state the holder finds the link in."""
+        today = timezone.localdate()
+        data = {
+            "item": self.item,
+            "from_member": self.holder,
+            "to_member": self.member,
+            "start_date": today - timedelta(days=1),
+            "end_date": today + timedelta(days=2),
+        }
+        data.update(overrides)
+        return Loan.objects.create(**data)
+
+    def link(self, loan):
+        return reverse("loans:decline", args=[loan.answer_token()])
+
+    def row(self, loan):
+        """Read the row rather than the page. The answer lives in these two columns."""
+        return Loan.objects.get(pk=loan.pk)
+
+    def test_the_link_opens_without_an_account(self):
+        """The holder is a neighbor reading their mail, and the token is the whole proof of who
+        they are."""
+        loan = self.ask()
+        response = self.client.get(self.link(loan))
+
+        assert response.status_code == 200
+        assert "Casey Jones" in response.content.decode()
+
+    def test_the_page_shows_no_email_address(self):
+        """The app introduces the two and stays on the thread, so this page hands over a name and
+        never an email address."""
+        loan = self.ask()
+        body = self.client.get(self.link(loan)).content.decode()
+
+        assert "casey@example.com" not in body
+        assert "april@example.com" not in body
+
+    def test_the_page_offers_a_box_and_a_button(self):
+        """The reason is what the requester gets out of a no, so the box is on the page and not
+        hidden behind a click."""
+        loan = self.ask()
+        body = self.client.get(self.link(loan)).content.decode()
+
+        assert 'name="decline_reason"' in body
+        assert 'type="submit"' in body
+
+    def test_reading_the_link_does_not_decline_it(self):
+        """A mail scanner follows every link in a message it delivers. If opening this page recorded
+        a no, the scanner refused on the holder's behalf."""
+        loan = self.ask()
+        assert self.client.get(self.link(loan)).status_code == 200
+        assert self.row(loan).status == Loan.Statuses.REQUEST
+
+    def test_saying_no_records_the_refusal(self):
+        """The one write this page has, and the only place ``dcln`` comes from outside the admin."""
+        loan = self.ask()
+        response = self.client.post(self.link(loan), {"decline_reason": "I need it that week."})
+
+        assert response.status_code == 302
+        assert self.row(loan).status == Loan.Statuses.DECLINED
+        assert self.row(loan).decline_reason == "I need it that week."
+
+    def test_the_post_cannot_choose_which_state_is_written(self):
+        """One class answers both links, so the URL it was mounted at is the only thing allowed to
+        decide the state. A post carrying somebody else's answer gets this page's answer anyway."""
+        loan = self.ask()
+        self.client.post(self.link(loan), {"status": "acpt", "decline_reason": "I need it that week."})
+
+        assert self.row(loan).status == Loan.Statuses.DECLINED
+        assert self.row(loan).decline_reason == "I need it that week."
+
+    def test_a_no_needs_no_reason(self):
+        """Saying no is the record the library needs."""
+        loan = self.ask()
+        assert self.client.post(self.link(loan), {}).status_code == 302
+        assert self.row(loan).status == Loan.Statuses.DECLINED
+        assert self.row(loan).decline_reason == ""
+
+    def test_a_reason_too_long_for_the_column_is_refused_without_losing_it(self):
+        """A rejected submission hands the user's words back rather than
+        making somebody retype a sentence they already wrote."""
+        loan = self.ask()
+        words = "a" * 301
+        response = self.client.post(self.link(loan), {"decline_reason": words})
+
+        assert response.status_code == 200
+        assert self.row(loan).status == Loan.Statuses.REQUEST
+        assert words in response.content.decode()
+
+    def test_a_no_lands_back_on_the_item(self):
+        """Same landing as a yes: the item page is where the holder can see what the collection
+        thinks the thing is doing now."""
+        loan = self.ask()
+        response = self.client.post(self.link(loan), {})
+
+        assert response["Location"] == reverse("items:detail", args=[self.item.pk])
+
+    def test_the_holder_is_told_the_no_was_recorded(self):
+        """Silence after a click is indistinguishable from a broken button, and a holder who is not
+        sure will click it again or write to the meeting."""
+        loan = self.ask()
+        response = self.client.post(self.link(loan), {}, follow=True)
+
+        assert "You said no to lending DeWalt cordless drill." in [str(m) for m in response.context["messages"]]
+
+    def test_a_declined_request_is_not_a_hold(self):
+        """Refusing is the opposite of holding a thing, so the row must not be what keeps the item out
+        of everyone else's sight."""
+        loan = self.ask()
+        self.client.post(self.link(loan), {})
+
+        assert loan not in Loan.objects.holding_today()
+
+    def test_a_forged_link_opens_nothing(self):
+        """Somebody guessing at a token must not be able to refuse a request on a holder's behalf,
+        by reading the page or by posting to it."""
+        loan = self.ask()
+        token = loan.answer_token()
+        forged = f"{token[:-1]}{'a' if token[-1] != 'a' else 'b'}"
+        url = reverse("loans:decline", args=[forged])
+
+        assert self.client.get(url).status_code == 404
+        assert self.client.post(url, {}).status_code == 404
+        assert self.row(loan).status == Loan.Statuses.REQUEST
+
+    def test_a_request_whose_dates_have_passed_cannot_be_declined(self):
+        """A window already gone has put the item back in front of people by itself, so there is no
+        decision left for this click to make."""
+        today = timezone.localdate()
+        loan = self.ask(start_date=today - timedelta(days=9), end_date=today - timedelta(days=7))
+        assert self.client.post(self.link(loan), {}).status_code == 302
+        assert self.row(loan).status == Loan.Statuses.REQUEST
+
+    def test_a_closed_request_shows_why_and_offers_no_button(self):
+        """A holder opening an old link deserves the reason rather than a button that cannot work."""
+        loan = self.ask(status=Loan.Statuses.ACCEPTED)
+        body = self.client.get(self.link(loan)).content.decode()
+
+        assert "already answered this request for DeWalt cordless drill" in body
+        assert 'type="submit"' not in body
+
+    def test_a_late_click_does_not_decline_a_hold_a_librarian_closed(self):
+        """The row may have moved on while the page sat open. Their click is theirs to make, while
+        undoing an exchange a librarian closed is not."""
+        loan = self.ask(status=Loan.Statuses.COMPLETE)
+        assert self.client.post(self.link(loan), {}).status_code == 302
+        assert self.row(loan).status == Loan.Statuses.COMPLETE
+
+    def test_a_post_without_the_form_token_is_refused(self):
+        """A foreign page must not be able to make a holder's browser
+        post one for a link they merely have open."""
+        loan = self.ask()
+        enforcing = Client(enforce_csrf_checks=True)
+
+        assert enforcing.post(self.link(loan), {}).status_code == 403
+        assert self.row(loan).status == Loan.Statuses.REQUEST
+
+    def test_the_button_is_submittable_by_a_real_browser(self):
+        """The other half: the page has to hand a browser the token Django will demand, or the holder
+        clicks Decline and is refused by the very middleware the last test relies on."""
         loan = self.ask()
         body = self.client.get(self.link(loan)).content.decode()
 

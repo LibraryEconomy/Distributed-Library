@@ -1,7 +1,5 @@
-"""The ask form rendered on its own, where no view is involved.
-
-The view cannot show what these tests check: it never pre-fills a date, and an empty box reveals
-nothing about how a date would be written if one were there to write.
+"""
+Tests related to the forms for the end-to-end process of requesting to borrow an item.
 """
 
 from datetime import date
@@ -9,7 +7,7 @@ from datetime import date
 from django.test import SimpleTestCase
 from django.utils import translation
 
-from loans.forms import RequestForm
+from loans.forms import DeclineForm, RequestForm
 
 
 class AskFormRenderingTests(SimpleTestCase):
@@ -35,3 +33,23 @@ class AskWindowTests(SimpleTestCase):
 
         assert form.is_valid(), form.errors
         assert form.cleaned_data["start_date"] == form.cleaned_data["end_date"] == date(2026, 12, 20)
+
+
+class DeclineFormTests(SimpleTestCase):
+    """The one box on the way to saying no, and the two things that keep it a courtesy."""
+
+    def test_no_reason_is_still_a_decline(self):
+        """A neighbor who cannot lend a thing this week owes nobody an explanation, so the box has to
+        be able to go empty."""
+        form = DeclineForm(data={})
+
+        assert form.is_valid(), form.errors
+        assert form.cleaned_data["decline_reason"] == ""
+
+    def test_a_reason_too_long_for_the_column_is_refused(self):
+        """The sentence is going to a person in an email, so it is stopped at the box rather than at
+        a database that already decided how long it can be."""
+        form = DeclineForm(data={"decline_reason": "a" * 301})
+
+        assert not form.is_valid()
+        assert "decline_reason" in form.errors

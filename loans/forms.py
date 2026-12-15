@@ -50,3 +50,18 @@ class RequestForm(forms.ModelForm):
         if start and end and end < start:
             raise ValidationError("The window ends before it starts, so those two dates cannot both be right.")
         return cleaned
+
+
+class DeclineForm(forms.ModelForm):
+    """The one box a holder may fill in on the way to saying no.
+
+    Optional by design: a neighbor who cannot lend a thing this week should be able to say so without
+    justifying themselves, so nothing here is required and the box itself says so.
+    """
+
+    class Meta:
+        model = Loan
+        fields = ("decline_reason",)
+        labels: ClassVar[dict] = {"decline_reason": "Want to say why?"}
+        help_texts: ClassVar[dict] = {"decline_reason": "Optional. Nobody has to explain themselves here."}
+        widgets: ClassVar[dict] = {"decline_reason": forms.Textarea(attrs={"rows": 3, "cols": 40})}

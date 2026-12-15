@@ -11,7 +11,7 @@ from django.views.generic import CreateView
 
 from items.models import Item
 
-from .forms import RequestForm
+from .forms import DeclineForm, RequestForm
 from .models import Loan
 
 
@@ -47,43 +47,92 @@ class LoanCreateView(LoginRequiredMixin, CreateView):
         return reverse("items:detail", kwargs={"pk": self.item.id})
 
 
-class LoanAcceptView(View):
-    """The page the holder opens to say yes, and the only thing that writes ``acpt``.
+class LoanAnswerView(View):
+    """The page the holder answers, mounted twice: once to say yes, once to say no.
 
-    No account is needed, because an item holder reaches this page via a signed token
-    sent to their email."""
+    Which state a POST writes is decided by the URL, before this class runs, so nothing a request
+    carries can ask one mounting to record what the other one records. No account is needed, because
+    a holder arrives here from their mail with a signed token."""
 
-    template_name = "loans/loan_accept.html"
+    # Each mounting names the state it writes and the page it renders, and offers a box only if it
+    # has one to fill in.
+    status = None
+    form_class = None
 
     def get(self, request, *args, **kwargs):
-        loan = self.loan_or_404()
-        return render(request, self.template_name, {"loan": loan, "refusal": loan.answer_refusal()})
+        loan = loan_or_404(self.kwargs["token"])
+        form = self.form_class() if self.form_class is not None else None
+        return render(request, self.template_name, {"loan": loan, "refusal": loan.answer_refusal(), "form": form})
 
     def post(self, request, *args, **kwargs):
-        loan = self.loan_or_404()
+        loan = loan_or_404(self.kwargs["token"])
+        form = self.form_class(request.POST) if self.form_class is not None else None
+        if form is not None and not form.is_valid():
+            # A rejection hands the user back the words they typed rather
+            # than making somebody retype a sentence they already wrote.
+            return render(request, self.template_name, {"loan": loan, "refusal": None, "form": form})
+
         with transaction.atomic():
-            # Lock the row before deciding, so two tabs on one link cannot both record a yes.
-            # Re-checked under the lock, because a librarian may have closed the hold while the
-            # page sat open, and a late click must not reopen it.
+            # Lock the row before deciding, so two tabs on one link cannot both record an answer.
+            # Re-checked under the lock, because a librarian may have closed the hold while the page
+            # sat open.
             locked = Loan.objects.select_for_update().get(pk=loan.pk)
             refusal = locked.answer_refusal()
             if refusal is None:
-                locked.status = Loan.Statuses.ACCEPTED
-                locked.save(update_fields=["status"])
+                self.record_answer(locked, form)
 
         if refusal is None:
-            messages.success(self.request, f"You said yes to lending {loan.item.name}.")
+            messages.success(self.request, self.confirmation(loan))
         else:
             messages.info(self.request, f"Nothing changed. {refusal}")
         return redirect(loan.item.get_absolute_url())
 
-    def loan_or_404(self):
-        """The request this link is for, or a 404 when it opens nothing.
+    def record_answer(self, locked, form):
+        """Write this mounting's answer. The row is locked and answerable by the time this is called."""
+        raise NotImplementedError
 
-        Forged, tampered, signed with a rotated SECRET_KEY, and pointing at a deleted row all look
-        the same from here, so the page never tells a stranger which of them they just tried.
-        """
-        loan = Loan.from_answer_token(self.kwargs["token"])
-        if loan is None:
-            raise Http404("This link does not open a request.")
-        return loan
+    def confirmation(self, loan):
+        """What the holder is told after the click."""
+        raise NotImplementedError
+
+
+class LoanAcceptView(LoanAnswerView):
+    """The holder's yes, and the only page that writes ``acpt``."""
+
+    template_name = "loans/loan_accept.html"
+    status = Loan.Statuses.ACCEPTED
+
+    def record_answer(self, locked, form):
+        locked.status = self.status
+        locked.save(update_fields=["status"])
+
+    def confirmation(self, loan):
+        return f"You said yes to lending {loan.item.name}."
+
+
+class LoanDeclineView(LoanAnswerView):
+    """The holder's no, and the only page that writes ``dcln``."""
+
+    template_name = "loans/loan_decline.html"
+    status = Loan.Statuses.DECLINED
+    form_class = DeclineForm
+
+    def record_answer(self, locked, form):
+        locked.status = self.status
+        locked.decline_reason = form.cleaned_data["decline_reason"]
+        locked.save(update_fields=["status", "decline_reason"])
+
+    def confirmation(self, loan):
+        return f"You said no to lending {loan.item.name}."
+
+
+def loan_or_404(token):
+    """The request this link is for, or a 404 when it opens nothing.
+
+    Forged, tampered, signed with a rotated SECRET_KEY, and pointing at a deleted row all look
+    the same from here, so the page never tells a stranger which of them they just tried.
+    """
+    loan = Loan.from_answer_token(token)
+    if loan is None:
+        raise Http404("This link does not open a request.")
+    return loan
