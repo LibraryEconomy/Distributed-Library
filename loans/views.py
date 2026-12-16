@@ -1,5 +1,8 @@
 """Pages for asking to borrow something, and for the holder answering."""
 
+import logging
+from smtplib import SMTPException, SMTPRecipientsRefused
+
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import transaction
@@ -12,7 +15,10 @@ from django.views.generic import CreateView
 from items.models import Item
 
 from .forms import DeclineForm, RequestForm
+from .mail import send_ask
 from .models import Loan
+
+logger = logging.getLogger(__name__)
 
 
 class LoanCreateView(LoginRequiredMixin, CreateView):
@@ -34,13 +40,37 @@ class LoanCreateView(LoginRequiredMixin, CreateView):
         return kwargs
 
     def form_valid(self, form):
-        """Record who asked and who was asked. The dates come from the form."""
+        """Record the ask only once the holder has actually been sent the message."""
         form.instance.item = self.item
         form.instance.from_member = self.item.current_holder
         form.instance.to_member = self.user
+        try:
+            with transaction.atomic():
+                # The save is inside the block, so a send that fails doesn't falsely record an ask.
+                form.save()
+                send_ask(form.instance)
+        except (SMTPException, OSError) as failure:
+            return self.ask_refused(form, failure)
+        holder = form.instance.from_member.get_full_name()
+        messages.success(self.request, f"Asked {holder} for {self.item.name}.")
+        return redirect(self.get_success_url())
 
-        messages.success(self.request, f"Asked {self.item.current_holder.get_full_name()} for {self.item.name}.")
-        return super().form_valid(form)
+    def ask_refused(self, form, failure):
+        """The page a member comes back to, with the dates they typed still in the boxes."""
+        holder = form.instance.from_member
+        if isinstance(failure, SMTPRecipientsRefused):
+            logger.error(
+                "%s's email address %s refused the message about %s",
+                holder.get_full_name(),
+                holder.email,
+                self.item.name,
+            )
+            reason = f"{holder.get_full_name()}'s email address did not work. A librarian can address this issue."
+        else:
+            logger.exception("no message about %s reached %s", self.item.name, holder.get_full_name())
+            reason = "the library could not reach its mail service. Try again in a little while."
+        form.add_error(None, f"Nobody was asked, and nothing was recorded: {reason}")
+        return self.render_to_response(self.get_context_data(form=form))
 
     def get_success_url(self):
         """Back to the item, where the request just made is visible."""

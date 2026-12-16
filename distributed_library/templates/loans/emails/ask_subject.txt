@@ -1,0 +1,1 @@
+{% autoescape off %}{{ loan.item.name }}: {{ loan.to_member.get_full_name }} would like to borrow it{% endautoescape %}

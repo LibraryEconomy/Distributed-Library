@@ -1,0 +1,22 @@
+{% autoescape off %}{{ loan.from_member.get_full_name }},
+
+{{ loan.to_member.get_full_name }} would like to borrow {{ loan.item.name }} from
+{{ loan.start_date|date:"F j" }} til {{ loan.end_date|date:"F j, Y" }}.
+
+If you can lend it, say yes here:
+
+   {{ accept_link }}
+
+If you would rather keep it, or it is not yours to say yes to, say no here:
+
+   {{ decline_link }}
+
+You can add a reason when you say no, if you want to. Nobody has to explain
+themselves here.
+
+Neither link does anything by being opened. Nothing is recorded until you press
+the button on the page, and you do not need an account to answer.
+
+This comes from the Distributed Library, which keeps the record of who asked and
+who said yes. How long things stay out, and the rest of the rules, are decided
+together at the monthly meetings.{% endautoescape %}
