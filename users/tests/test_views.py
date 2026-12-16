@@ -298,3 +298,13 @@ class InviteSendTests(TestCase):
         assert "Reply-To" not in message.message()
         assert "You are invited to join" in message.body
         assert "invited you to join" not in message.body
+
+    def test_a_name_with_an_apostrophe_arrives_as_written(self):
+        """A message declared plain text is still escaped by the template engine, so a name with an
+        apostrophe reaches the reader as the markup a browser would have needed."""
+        inviter = User.objects.create_user(
+            "april@example.com", password=PASSWORD, first_name="April", last_name="O'Neil"
+        )
+        invite = Invite.objects.create_for(self.ADDRESS, created_by=inviter)
+        message = send_invitation(invite)
+        assert "April O'Neil invited you to join" in message.body

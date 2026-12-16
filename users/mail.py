@@ -1,4 +1,4 @@
-"""The one place this app sends mail.
+"""The mail that carries the signed link which makes an invited person a member.
 
 Plain text only. An invitation is a sentence and a link, and a text part is what every client
 renders; adding an HTML part would mean keeping two messages in agreement forever.

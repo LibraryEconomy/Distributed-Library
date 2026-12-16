@@ -1,4 +1,4 @@
-{% if invite.created_by %}{{ invite.created_by.get_full_name|default:invite.created_by.email }} invited you to join the Distributed Library, a library
+{% autoescape off %}{% if invite.created_by %}{{ invite.created_by.get_full_name|default:invite.created_by.email }} invited you to join the Distributed Library, a library
 of things held in common by neighbors and kept in members' homes around the
 neighborhood rather than shelved in one building.
 {% else %}You are invited to join the Distributed Library, a library of things held in
@@ -18,4 +18,4 @@ Finish joining here:
 {{ link }}
 
 This link works once, and only until {{ invite.expires_at|date:"F j, Y" }}. If it lapses, just
-reply to this email and a librarian will send you another.
+reply to this email and a librarian will send you another.{% endautoescape %}
