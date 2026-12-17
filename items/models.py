@@ -133,7 +133,7 @@ class Item(models.Model):
         """Why the item cannot be borrowed, or None if it can.
 
         The status stays a yes or a no and this is the sentence beside it, so that a member who could
-        fix something can tell a broken steamer from one that is simply upstate with somebody. Ordered
+        fix something can tell a broken steamer from one that is upstate with somebody. Ordered
         most-decisive first: an item the group has voted out is out whatever else is true of it.
         """
         if self.retired:
@@ -144,14 +144,17 @@ class Item(models.Model):
             return "out of circulation"
 
         latest = None
-        for loan in self.loans.holding_today():
+        # The holds the caller brought, when there are any. A row that never asked for them falls
+        # back to asking.
+        holds = getattr(self, "holds_today", None)
+        if holds is None:
+            holds = self.loans.holding_today()
+        for loan in holds:
             # Two holds can cover today when the next member has already asked, so the
             # honest date is the later one.
             latest = loan.end_date if latest is None or loan.end_date > latest else latest
 
         if latest is not None:
-            # The date is the part a member can act on, and it comes out of the same loop as the
-            # word above it, so the two cannot disagree about whether the item is out.
             return f"on loan until {date_format(latest, 'j M')}"
 
         return None

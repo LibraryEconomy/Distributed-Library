@@ -6,7 +6,9 @@ or a librarian's note reaching a stranger, would actually be noticed.
 
 from datetime import timedelta
 
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.formats import date_format
@@ -298,6 +300,61 @@ class CatalogListTests(TestCase):
 
     def test_search_finds_the_broken_one_too(self):
         assert "Stand mixer" in self.body(q="mixer")
+
+    def test_a_hold_nobody_still_has_does_not_keep_an_item_off_the_page(self):
+        """Only display holds whose window covers today and that somebody said yes to
+        on the page that a member makes decisions from."""
+        drill = Item.objects.get(name="Cordless drill")
+        today = timezone.localdate()
+        for status, start, end in (
+            (Loan.Statuses.COMPLETE, today - timedelta(days=9), today - timedelta(days=7)),
+            (Loan.Statuses.DECLINED, today, today + timedelta(days=2)),
+        ):
+            Loan.objects.create(
+                item=drill,
+                from_member=self.holder,
+                to_member=self.borrower,
+                start_date=start,
+                end_date=end,
+                status=status,
+            )
+
+        body = self.body()
+        assert "Cordless drill" in body
+        assert "on loan until" not in body
+        assert "Available" in body
+
+    def test_the_page_costs_the_same_whatever_the_library_holds(self):
+        """One query per row is invisible at four items and ruinous at the three hundred a chapter
+        with a good year will have, so what this pins is that the count does not move."""
+
+        def count_queries():
+            with CaptureQueriesContext(connection) as captured:
+                self.body()
+            return len(captured.captured_queries)
+
+        alone = count_queries()
+        Item.objects.bulk_create([Item(name=f"Curling iron {n}", item_type=self.tool) for n in range(12)])
+        assert count_queries() == alone
+
+    def test_a_row_built_without_the_holds_still_says_when_an_item_is_back(self):
+        """The fallback is what the item page and the review sheet stand on: both build their own rows
+        and never bring today's holds along, so the same method has to answer from a query."""
+        loaned = Item.objects.get(name="Cordless drill")
+        Loan.objects.create(
+            item=loaned,
+            from_member=self.holder,
+            to_member=self.borrower,
+            start_date=timezone.localdate(),
+            end_date=timezone.localdate() + timedelta(days=2),
+            status=Loan.Statuses.ACCEPTED,
+        )
+
+        plain = Item.objects.get(pk=loaned.pk)
+        cataloged = Item.objects.for_catalog().get(pk=loaned.pk)
+        assert not hasattr(plain, "holds_today")
+        assert plain.get_unavailability_reason() == cataloged.get_unavailability_reason()
+        assert "on loan until" in plain.get_unavailability_reason()
 
 
 class ItemEditGateTests(TestCase):

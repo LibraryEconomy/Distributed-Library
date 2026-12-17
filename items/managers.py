@@ -1,7 +1,9 @@
 """Managers for the catalog."""
 
 from django.db import models
-from django.db.models import Count
+from django.db.models import Count, Prefetch
+
+from loans.models import Loan
 
 
 class ItemManager(models.Manager):
@@ -18,4 +20,16 @@ class ItemManager(models.Manager):
             self.select_related("item_type", "current_holder", "bottomliner")
             .annotate(loan_count=Count("loans"))
             .order_by(*self.model._meta.ordering)
+        )
+
+    def for_catalog(self):
+        """What the catalog page prints on every row, brought along instead of looked up per row.
+
+        The holds arrive as ``holds_today``, the name ``Item.get_unavailability_reason()`` asks for.
+        They cannot arrive as a plain ``prefetch_related("loans")``: the page reads holds through
+        ``holding_today()``, and a filtered queryset builds its own SQL rather than settling for
+        whatever the cache already holds.
+        """
+        return self.select_related("item_type").prefetch_related(
+            Prefetch("loans", queryset=Loan.objects.holding_today(), to_attr="holds_today")
         )

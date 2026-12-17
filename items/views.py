@@ -21,7 +21,7 @@ class ItemListView(ListView):
 
     def get_queryset(self):
         """A retired item is not something a member can ask for, so it never reaches this page."""
-        queryset = super().get_queryset().filter(retired=False)
+        queryset = Item.objects.for_catalog().filter(retired=False)
 
         q = self.request.GET.get("q")
         if q:
