@@ -82,4 +82,5 @@ class InviteCompleteView(FormView):
         # Completing the link proves control of the mailbox a librarian chose, so the
         # person is signed in rather than asked to type the password they just set.
         auth_login(self.request, member, backend="django.contrib.auth.backends.ModelBackend")
+        messages.success(self.request, f"Welcome to the Distributed Library, {member.first_name}.")
         return super().form_valid(form)

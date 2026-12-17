@@ -30,7 +30,7 @@ class InviteCompletionTests(TestCase):
         self.invite = Invite.objects.create_for(self.EMAIL, created_by=None)
         self.url = reverse("users:invite-complete", args=[self.invite.token()])
 
-    def post(self, **overrides):
+    def post(self, follow=False, **overrides):
         data = {
             "first_name": "Michelangelo",
             "last_name": "Hamato",
@@ -38,7 +38,13 @@ class InviteCompletionTests(TestCase):
             "password2": PASSWORD,
         }
         data.update(overrides)
-        return self.client.post(self.url, data)
+        return self.client.post(self.url, data, follow=follow)
+
+    def said(self):
+        """What the page says out loud, which is where a write either lands or does not."""
+        response = self.client.get(reverse("items:inventory"))
+        assert response.status_code == 200
+        return [str(message) for message in response.context["messages"]]
 
     def test_a_usable_invitation_shows_the_form(self):
         response = self.client.get(self.url)
@@ -83,6 +89,19 @@ class InviteCompletionTests(TestCase):
         view and this fails."""
         self.post()
         assert get_user(self.client) == User.objects.get()
+
+    def test_joining_says_the_person_is_in(self):
+        """A librarian deciding they belong is the moment worth marking, and the page they land on is
+        the catalog, which says nothing about the account they just made."""
+        response = self.post(follow=True)
+        assert "Welcome to the Distributed Library, Michelangelo." in [str(m) for m in response.context["messages"]]
+
+    def test_a_link_that_opened_nothing_greets_nobody(self):
+        """The welcome is the library saying you belong, so a link that turned out to be used must not
+        leave one sitting there for the next stranger to read, greeting them by a name."""
+        self.post(follow=True)
+        assert self.post().status_code == 404
+        assert self.said() == []
 
     def test_the_address_comes_from_the_invitation_not_from_the_form(self):
         """The signature vouches for the address, so the form is not allowed to overrule
