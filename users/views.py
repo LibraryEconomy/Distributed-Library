@@ -52,7 +52,7 @@ class InviteCompleteView(FormView):
 
     template_name = "users/invite_complete.html"
     form_class = InviteCompletionForm
-    success_url = reverse_lazy("items:index")
+    success_url = reverse_lazy("items:inventory")
 
     def get_invite(self):
         """The invitation this link is for, or a 404 when it opens nothing any more."""

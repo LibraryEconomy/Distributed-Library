@@ -3,6 +3,6 @@
 {% endcomment %}
 
 <form action="{% url "items:inventory" %}" method="GET">
-  <input type="text" name="q" placeholder="Search for items..."/>
+  <input type="text" name="q" value="{{ request.GET.q }}" placeholder="Search for items..."/>
   <button type="submit">search</button>
 </form>

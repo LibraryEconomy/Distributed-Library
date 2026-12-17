@@ -2,6 +2,7 @@
 
 {% block content %}
   <h1>Inventory</h1>
+  {% include "items/_item_search.html" %}
   {% if item_list %}
     <ul>
       {% for item in item_list %}

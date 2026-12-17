@@ -16,8 +16,12 @@ Including another URLconf
 
 from django.contrib import admin
 from django.urls import include, path
+from django.views.generic import RedirectView
 
 urlpatterns = [
+    # A 302, not a 301: a permanent redirect gets cached by browsers and by mail scanners, and where the
+    # domain opens is a decision for now rather than forever.
+    path("", RedirectView.as_view(pattern_name="items:inventory")),
     path("items/", include("items.urls", namespace="items")),
     path("loans/", include("loans.urls", namespace="loans")),
     path("accounts/", include("users.urls", namespace="users")),

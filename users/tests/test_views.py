@@ -83,6 +83,11 @@ class InviteCompletionTests(TestCase):
         assert self.client.login(username=self.EMAIL, password=PASSWORD)
         assert not self.client.login(username=self.EMAIL, password="pizza-dudes-got-thirty-seconds")
 
+    def test_joining_lands_on_the_collection(self):
+        """The page after joining is where the library hopes they go next, so it is the same page the
+        domain opens on rather than wherever a redirect was last pointed."""
+        assert self.post()["Location"] == reverse("items:inventory")
+
     def test_completing_the_link_signs_the_person_in(self):
         """They proved control of the mailbox a librarian chose; asking them to type the
         password they just set again would be ceremony. Delete the auth_login call in the

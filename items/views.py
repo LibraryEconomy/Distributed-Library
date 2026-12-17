@@ -1,17 +1,11 @@
 """Pages for browsing the catalog, and editing the catalog for librarians."""
 
-from django.views.generic import CreateView, DetailView, ListView, TemplateView, UpdateView
+from django.views.generic import CreateView, DetailView, ListView, UpdateView
 
 from users.mixins import LibrarianRequiredMixin
 
 from .forms import ItemForm
 from .models import Item
-
-
-class ItemIndexView(TemplateView):
-    """The landing page."""
-
-    template_name = "items/index.html"
 
 
 class ItemListView(ListView):

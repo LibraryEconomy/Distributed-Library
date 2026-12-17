@@ -141,8 +141,8 @@ AUTH_PASSWORD_VALIDATORS = [
 
 AUTH_USER_MODEL = "users.User"
 
-LOGIN_REDIRECT_URL = "items:index"
-LOGOUT_REDIRECT_URL = "items:index"
+LOGIN_REDIRECT_URL = "items:inventory"
+LOGOUT_REDIRECT_URL = "items:inventory"
 
 
 # Internationalization

@@ -226,6 +226,47 @@ class ItemDetailTests(TestCase):
         assert "out of circulation" in absent
 
 
+class LandingPageTests(TestCase):
+    """Where the app opens, from every way in.
+
+    The catalog is the landing page until there is something on the domain to say instead, so what
+    these pin is that the four doors agree rather than each landing wherever it was last pointed.
+    """
+
+    MEMBER = "michelangelo@example.com"
+    PASSWORD = "pizza-dudes-got-thirty-seconds"
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.tool = ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
+        cls.item = Item.objects.create(name="Cordless drill", item_type=cls.tool)
+        cls.member = User.objects.create_user(
+            cls.MEMBER, first_name="Michelangelo", last_name="Hamato", password=cls.PASSWORD
+        )
+
+    def test_the_domain_opens_on_the_collection(self):
+        """Somebody typing the site's URL, or visiting a link printed on a flyer, should not
+        land on a 404, and should end up looking at the things the library has."""
+        response = self.client.get("/")
+        assert response.status_code == 302
+        assert response["Location"] == "/items/", "the collection's own URL, not just its name"
+        assert "Cordless drill" in self.client.get("/", follow=True).content.decode()
+
+    def test_signing_in_lands_on_the_collection(self):
+        """The first thing after a member proves who they are should be the thing they came for."""
+        response = self.client.post(reverse("login"), {"username": self.MEMBER, "password": self.PASSWORD})
+        assert response.status_code == 302
+        assert response["Location"] == reverse("items:inventory")
+
+    def test_signing_out_lands_on_the_collection(self):
+        """Leaving is the other half, and the page behind it is public, so there is nowhere else
+        for it to go that is not the collection."""
+        self.client.force_login(self.member)
+        response = self.client.post(reverse("logout"))
+        assert response.status_code == 302
+        assert response["Location"] == reverse("items:inventory")
+
+
 class CatalogListTests(TestCase):
     """The page a newcomer judges the whole library by."""
 
@@ -323,6 +364,18 @@ class CatalogListTests(TestCase):
         assert "Cordless drill" in body
         assert "on loan until" not in body
         assert "Available" in body
+
+    def test_the_page_a_search_lands_on_is_a_page_that_can_search(self):
+        """The box posts its query to this page, so it has to be on it. A search you can only start
+        from somewhere else is one search per visit."""
+        body = self.body()
+        assert 'name="q"' in body
+        assert 'action="/items/"' in body, "the box has to post to the page it sits on"
+
+    def test_a_search_keeps_the_word_it_was_asked_for(self):
+        """An empty box after a search makes a member retype the word they are still judging the
+        results against."""
+        assert 'value="drill"' in self.body(q="drill")
 
     def test_the_page_costs_the_same_whatever_the_library_holds(self):
         """One query per row is invisible at four items and ruinous at the three hundred a chapter
