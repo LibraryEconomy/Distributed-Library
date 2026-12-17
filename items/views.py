@@ -35,7 +35,7 @@ class ItemDetailView(DetailView):
     model = Item
 
     def get_context_data(self, **kwargs):
-        """Adds the windows a holder has said yes to."""
+        """Adds the windows a holder has said yes to, and the ones this member can say are over."""
         context = super().get_context_data(**kwargs)
 
         loans = self.object.loans.agreed()
@@ -45,6 +45,9 @@ class ItemDetailView(DetailView):
             loan_dates.append((loan.start_date, loan.end_date))
 
         context["loan_dates"] = loan_dates
+        context["closable_holds"] = [
+            loan for loan in self.object.loans.holding_today() if loan.can_be_completed_by(self.request.user)
+        ]
         return context
 
 

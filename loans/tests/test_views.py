@@ -1,8 +1,9 @@
-"""Tests for asking to borrow something, and for the holder answering.
+"""Tests for asking to borrow something, for the holder answering, and for saying a hold is over.
 
 The request page is the one place that reads an item's holder, so every branch of the ask is
 covered here."""
 
+import re
 from datetime import date, timedelta
 
 from django.test import Client, TestCase
@@ -507,3 +508,182 @@ class LoanDeclineTests(TestCase):
         body = self.client.get(self.link(loan)).content.decode()
 
         assert 'name="csrfmiddlewaretoken"' in body
+
+
+class LoanCompleteTests(TestCase):
+    """Saying a hold is over, from the item page inward.
+
+    The button is the word of the member who has the thing, and it is the only way a finished exchange
+    reaches the catalog before its dates run out. Who may say it is the interesting half, so these ask
+    what each pair of eyes is offered and what each of them is allowed to post.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.lender = User.objects.create(first_name="April", last_name="O'Neil", email="april@example.com")
+        cls.borrower = User.objects.create(first_name="Casey", last_name="Jones", email="casey@example.com")
+        cls.member = User.objects.create(first_name="Miwa", last_name="Fujii", email="miwa@example.com")
+        cls.librarian = User.objects.create(
+            first_name="Splinter", last_name="Yoshi", email="splinter@example.com", role=User.Roles.LIBRARIAN
+        )
+        cls.drill_type = ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
+        cls.item = Item.objects.create(
+            name="DeWalt cordless drill", item_type=cls.drill_type, current_holder=cls.lender
+        )
+
+    def hold(self, **overrides):
+        """A hold whose window covers today: April lent it and Casey has it. The state the button
+        appears in."""
+        today = timezone.localdate()
+        data = {
+            "item": self.item,
+            "from_member": self.lender,
+            "to_member": self.borrower,
+            "start_date": today - timedelta(days=1),
+            "end_date": today + timedelta(days=2),
+            "status": Loan.Statuses.ACCEPTED,
+        }
+        data.update(overrides)
+        return Loan.objects.create(**data)
+
+    def page(self, user=None):
+        """The item page as this member sees it. No user means nobody signed in."""
+        self.client.force_login(user) if user is not None else self.client.logout()
+        return self.client.get(self.item.get_absolute_url())
+
+    def posted(self, user, hold):
+        self.client.force_login(user)
+        return self.client.post(reverse("loans:complete", args=[hold.pk]), {})
+
+    def row(self, hold):
+        """Read the row rather than the page, which is where the answer actually lives."""
+        return Loan.objects.get(pk=hold.pk)
+
+    def test_the_member_holding_it_is_offered_the_button(self):
+        """They are the one who knows they are done, which is the reason the button exists."""
+        hold = self.hold()
+        response = self.page(self.borrower)
+
+        assert [h.pk for h in response.context["closable_holds"]] == [hold.pk]
+        body = response.content.decode()
+        assert "I'm done with it" in body
+        # The chrome's logout form carries a csrf token too, so the claim has to be about this form.
+        form = re.search(rf'<form method="post" action="/loans/{hold.pk}/complete/">.*?</form>', body, re.S).group()
+        assert 'name="csrfmiddlewaretoken"' in form
+
+    def test_the_member_who_lent_it_is_offered_no_button(self):
+        """The lender's half of the exchange is over, and the thing has moved on."""
+        self.hold()
+        response = self.page(self.lender)
+
+        assert list(response.context["closable_holds"]) == []
+        assert "I'm done with it" not in response.content.decode()
+
+    def test_a_librarian_is_offered_it_and_not_told_they_are_holding_it(self):
+        """Closing a hold nobody closed is the stewardship write a non-admin librarian lacks, and the
+        button they press says closing, because they are not the one who is done with it."""
+        hold = self.hold()
+        response = self.page(self.librarian)
+
+        assert [h.pk for h in response.context["closable_holds"]] == [hold.pk]
+        body = response.content.decode()
+        assert "Close this hold" in body
+        assert "I'm done with it" not in body
+
+    def test_a_stranger_sees_no_button_and_posting_needs_an_account(self):
+        """The item page is public, so the button has to be the part that isn't."""
+        hold = self.hold()
+
+        assert list(self.page().context["closable_holds"]) == []
+        assert self.client.post(reverse("loans:complete", args=[hold.pk]), {}).status_code == 302
+        assert self.row(hold).status == Loan.Statuses.ACCEPTED
+
+    def test_saying_you_are_done_closes_the_hold_and_frees_the_item(self):
+        """The row stops being a hold and the catalog stops counting it as one."""
+        hold = self.hold()
+        self.client.force_login(self.borrower)
+        response = self.client.post(reverse("loans:complete", args=[hold.pk]), {}, follow=True)
+
+        assert self.row(hold).status == Loan.Statuses.COMPLETE
+        assert self.item.loans.holding_today().count() == 0
+        assert self.item.get_availability_status() == Item.Availability.AVAILABLE
+        said = [str(m) for m in response.context["messages"]]
+        assert "You said you were done with DeWalt cordless drill, and it is available again." in said
+
+    def test_a_librarians_close_says_who_closed_it(self):
+        """The holder did not say they were done, and a message claiming they did would leave the
+        librarian reading a lie about a neighbour."""
+        hold = self.hold()
+        self.client.force_login(self.librarian)
+        response = self.client.post(reverse("loans:complete", args=[hold.pk]), {}, follow=True)
+
+        assert self.row(hold).status == Loan.Statuses.COMPLETE
+        said = [str(m) for m in response.context["messages"]]
+        assert "Closed the hold on DeWalt cordless drill, and it is available again." in said
+
+    def test_the_dates_two_people_agreed_survive_the_close(self):
+        """The window is what the holder said yes to. Shortening it to today would free the item the
+        same way and leave a librarian no way to tell an early handback from a window that ran out."""
+        hold = self.hold()
+        self.posted(self.borrower, hold)
+        row = self.row(hold)
+
+        assert (row.start_date, row.end_date) == (hold.start_date, hold.end_date)
+
+    def test_neither_the_lender_nor_an_outsider_can_close_it(self):
+        """The button not appearing is not the protection. This is, for the pair of members who have
+        the clearest reason to want the row closed and no say in it."""
+        hold = self.hold()
+
+        assert self.posted(self.lender, hold).status_code == 403
+        assert self.posted(self.member, hold).status_code == 403
+        assert self.row(hold).status == Loan.Statuses.ACCEPTED
+
+    def test_a_holder_closes_their_own_hold_and_not_another_members(self):
+        """Two neighbours can be holding the same thing on the catalog's books, back to back. Each
+        button is its own row's, or one member's done becomes another's."""
+        own = self.hold()
+        others = self.hold(to_member=self.member)
+
+        assert self.posted(self.borrower, own).status_code == 302
+        assert self.posted(self.borrower, others).status_code == 403
+        assert self.row(own).status == Loan.Statuses.COMPLETE
+        assert self.row(others).status == Loan.Statuses.ACCEPTED
+
+    def test_a_window_not_covering_today_is_nothing_to_close(self):
+        """A hold that has not started cannot be finished, and one that ran out has already put the item
+        back in front of people by itself."""
+        today = timezone.localdate()
+        later = self.hold(start_date=today + timedelta(days=3), end_date=today + timedelta(days=6))
+        past = self.hold(start_date=today - timedelta(days=9), end_date=today - timedelta(days=7))
+
+        assert list(self.page(self.borrower).context["closable_holds"]) == []
+        assert self.posted(self.borrower, later).status_code == 403
+        assert self.posted(self.borrower, past).status_code == 403
+        assert self.row(later).status == Loan.Statuses.ACCEPTED
+        assert self.row(past).status == Loan.Statuses.ACCEPTED
+
+    def test_an_unanswered_ask_is_nothing_to_close(self):
+        """Nobody agreed to those dates, so there is no hold here to end. Completing it would be the
+        squat's shape wearing this button's clothes."""
+        ask = self.hold(status=Loan.Statuses.REQUEST)
+
+        assert list(self.page(self.borrower).context["closable_holds"]) == []
+        assert self.posted(self.borrower, ask).status_code == 403
+        assert self.row(ask).status == Loan.Statuses.REQUEST
+
+    def test_the_button_closes_the_hold_it_names_when_two_cover_today(self):
+        """With two holds covering today the page offers two buttons, so the click closes the row in the
+        URL rather than whichever the query hands back first."""
+        first = self.hold()
+        second = self.hold(to_member=self.member)
+
+        self.client.force_login(self.librarian)
+        assert [h.pk for h in self.client.get(self.item.get_absolute_url()).context["closable_holds"]] == [
+            first.pk,
+            second.pk,
+        ]
+        assert self.client.post(reverse("loans:complete", args=[second.pk]), {}).status_code == 302
+        assert self.row(second).status == Loan.Statuses.COMPLETE
+        assert self.row(first).status == Loan.Statuses.ACCEPTED
+        assert list(self.item.loans.holding_today()) == [first]

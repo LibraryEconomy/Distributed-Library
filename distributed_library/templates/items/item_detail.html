@@ -34,6 +34,20 @@
       </li>
     {% endfor %}
   {% endif %}
+  {% if closable_holds %}
+    <p>Say a hold is over and the catalog shows the item available again:</p>
+    <ul>
+      {% for hold in closable_holds %}
+        <li>
+          {{ hold.to_member.get_full_name }}: {{ hold.start_date }} til {{ hold.end_date }}
+          <form method="post" action="{% url 'loans:complete' hold.pk %}">
+            {% csrf_token %}
+            <button type="submit">{% if user.is_librarian %}Close this hold{% else %}I'm done with it{% endif %}</button>
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
   {% if item.can_be_requested %}
     <p><a href="{% url 'loans:create' item_id=item.id %}">Ask to borrow this</a></p>
   {% endif %}

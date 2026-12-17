@@ -95,3 +95,22 @@ class Loan(models.Model):
     def can_be_answered(self):
         """Whether the holder's link still opens a decision that means something."""
         return self.answer_refusal() is None
+
+    def can_be_completed_by(self, user):
+        """Determines whether this member may say the hold is over based on whether they are holding it
+        during a currently active loan, or they are a librarian.
+        """
+        if not user.is_authenticated or self.status != self.Statuses.ACCEPTED:
+            return False
+        if not self.start_date <= timezone.localdate() <= self.end_date:
+            return False
+        return user.is_librarian or self.to_member_id == user.pk
+
+    def complete(self):
+        """Record that the hold is over, which is what puts the item back in front of people.
+
+        The agreed dates stay as they were, so a librarian can still tell an early handback from a
+        window that ran out.
+        """
+        self.status = self.Statuses.COMPLETE
+        self.save(update_fields=["status"])

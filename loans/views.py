@@ -1,10 +1,11 @@
-"""Pages for asking to borrow something, and for the holder answering."""
+"""Pages for asking to borrow something, for the holder answering, and for saying a hold is over."""
 
 import logging
 from smtplib import SMTPException, SMTPRecipientsRefused
 
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -154,6 +155,25 @@ class LoanDeclineView(LoanAnswerView):
 
     def confirmation(self, loan):
         return f"You said no to lending {loan.item.name}."
+
+
+class LoanCompleteView(LoginRequiredMixin, View):
+    """The write behind the button on the item page that designates a hold is complete.
+
+    There isn't a confirmation page, as the user lands back on the same page
+    with a message that explains what happened.
+    """
+
+    def post(self, request, pk):
+        hold = get_object_or_404(Loan, pk=pk)
+        if not hold.can_be_completed_by(request.user):
+            raise PermissionDenied
+        hold.complete()
+        if hold.to_member_id == request.user.pk:
+            messages.success(request, f"You said you were done with {hold.item.name}, and it is available again.")
+        else:
+            messages.success(request, f"Closed the hold on {hold.item.name}, and it is available again.")
+        return redirect(hold.item.get_absolute_url())
 
 
 def loan_or_404(token):
