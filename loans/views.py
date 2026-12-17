@@ -35,9 +35,11 @@ class LoanCreateView(LoginRequiredMixin, CreateView):
         return super().dispatch(request, *args, **kwargs)
 
     def get_form_kwargs(self):
-        """The form gets the item, because whether an ask can be answered is about the item."""
+        """The form gets the item, because whether an ask can be answered is about the item.
+        It gets the member, because one refusal is about who is asking."""
         kwargs = super().get_form_kwargs()
         kwargs["item"] = self.item
+        kwargs["member"] = self.user
         return kwargs
 
     def form_valid(self, form):

@@ -1,8 +1,7 @@
 """Tests for the catalog pages members see.
 
-The model tests say what availability computes; these say what a member reads, which
-is the only place a status code leaking into prose, or a librarian's note reaching a
-stranger, would actually be noticed.
+Views tests say what a member reads, which is the only place a status code leaking into prose,
+or a librarian's note reaching a stranger, would actually be noticed.
 """
 
 from datetime import timedelta
@@ -204,6 +203,13 @@ class ItemDetailTests(TestCase):
         assert "Ask to borrow this" not in self.body(item=Item.objects.get(pk=self.item.pk))
         Item.objects.filter(pk=self.item.pk).update(retired=False, current_holder=None)
         assert "Ask to borrow this" not in self.body(item=Item.objects.get(pk=self.item.pk))
+
+    def test_the_holder_is_offered_no_asking_link(self):
+        """The link is where an ask begins, and an ask from the member the catalog names records a
+        handoff to nobody. Every other pair of eyes gets the link, which is what makes this an
+        exception rather than an absence."""
+        self.client.force_login(self.item.current_holder)
+        assert "Ask to borrow this" not in self.body()
 
     def test_an_item_that_cannot_be_borrowed_offers_no_link(self):
         """The page still offers a reason for why an item can't be borrowed, whether it is

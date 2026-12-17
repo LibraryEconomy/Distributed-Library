@@ -105,12 +105,13 @@ class Item(models.Model):
     def get_absolute_url(self):
         return reverse("items:detail", args=[str(self.id)])
 
-    def ask_refusal(self):
+    def ask_refusal(self, asked_by=None):
         """Why an ask for this item would go nowhere, or None when it could be answered.
 
         The sentence form of ``can_be_requested()``, and the two read the same columns so they
         cannot disagree. The same pair ``get_availability_status()`` and
-        ``get_unavailability_reason()`` are.
+        ``get_unavailability_reason()`` are. ``asked_by`` makes the last check one about who is
+        asking.
         """
         if self.retired:
             return f"The group voted {self.name} out of the collection, so it is not lent out."
@@ -120,11 +121,13 @@ class Item(models.Model):
             return f"{self.name} is not here to borrow, so there would be nothing to hand over."
         if self.current_holder is None:
             return f"{self.name} has no holder yet, so there's nobody to ask."
+        if asked_by is not None and self.current_holder_id == asked_by.pk:
+            return f"The catalog says {self.name} is with you, so there is nobody to ask for it."
         return None
 
-    def can_be_requested(self):
-        """Whether an ask for this item could be answered at all."""
-        return self.ask_refusal() is None
+    def can_be_requested(self, asked_by=None):
+        """Whether an ask for this item could be answered at all, by this member if there is one."""
+        return self.ask_refusal(asked_by) is None
 
     def get_unavailability_reason(self):
         """Why the item cannot be borrowed, or None if it can.

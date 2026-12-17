@@ -48,7 +48,7 @@
       {% endfor %}
     </ul>
   {% endif %}
-  {% if item.can_be_requested %}
+  {% if can_ask %}
     <p><a href="{% url 'loans:create' item_id=item.id %}">Ask to borrow this</a></p>
   {% endif %}
 

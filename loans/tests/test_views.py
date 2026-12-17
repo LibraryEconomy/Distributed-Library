@@ -6,6 +6,7 @@ covered here."""
 import re
 from datetime import date, timedelta
 
+from django.core import mail
 from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone, translation
@@ -42,12 +43,49 @@ class LoanCreateTests(TestCase):
             current_holder=self.holder,
         )
 
+    def asked_as(self, user, item, follow=False):
+        """The same ask, posted as somebody other than the usual member."""
+        self.client.force_login(user)
+        data = {"start_date": self.START, "end_date": self.END}
+        return self.client.post(reverse("loans:create", args=[item.pk]), data, follow=follow)
+
     def test_any_member_may_ask_for_any_item(self):
-        """Whose turn it is to hold an item is not the ask page's question, so the only gate is
-        signing in."""
+        """Whose turn it is to hold an item is not the ask page's question, so the gate is
+        signing in. The member the catalog names as holding it is the one exception, below."""
         item = self.held_wheelchair()
         assert self.request(item).status_code == 302
         assert Loan.objects.get(item=item).to_member == self.member
+
+    def test_the_member_who_holds_it_cannot_ask_themself_for_it(self):
+        """An ask records a handoff between two people and emails one of them. From the member the
+        catalog already names it records nobody new, blocks the item, and sends a neighbor a message
+        asking themselves for their own thing."""
+        item = self.held_wheelchair()
+        response = self.asked_as(self.holder, item)
+
+        assert response.status_code == 200
+        assert not Loan.objects.filter(item=item).exists()
+        assert mail.outbox == []
+
+    def test_the_ask_page_says_who_the_catalog_thinks_has_it(self):
+        """The form has to say why it is refusing an ask, so that a member
+        who requests to borrow an item they already hold isn't left in ambiguity.
+        """
+        item = self.held_wheelchair()
+        body = self.asked_as(self.holder, item).content.decode()
+
+        assert "The catalog says Folding wheelchair is with you, so there is nobody to ask for it." in body
+
+    def test_a_librarian_holding_an_item_is_refused_like_anyone_else(self):
+        """An exemption for librarians would record the same empty handoff, for one more pair of hands."""
+        librarian = User.objects.create(
+            first_name="Splinter", last_name="Yoshi", email="splinter@example.com", role=User.Roles.LIBRARIAN
+        )
+        item = self.held_wheelchair()
+        Item.objects.filter(pk=item.pk).update(current_holder=librarian)
+
+        assert self.asked_as(librarian, item).status_code == 200
+        assert not Loan.objects.filter(item=item).exists()
 
     def test_the_form_offers_the_window_and_nothing_else(self):
         """A field on a form implies it does something, and a member setting

@@ -9,10 +9,10 @@ from .models import Loan
 
 
 class RequestForm(forms.ModelForm):
-    """The two dates, and the two checks that keep an unanswerable ask out of the table.
+    """The two dates, and the checks that keep an unanswerable ask out of the table.
 
-    The item arrives as a keyword because the page is about a thing rather than a row, and both
-    checks below are judgments about the thing.
+    The item and the member arrive as keywords because the page is about an item rather than a row,
+    and one check is about the item alone while the other is about who is standing in front of it.
     """
 
     class Meta:
@@ -30,8 +30,9 @@ class RequestForm(forms.ModelForm):
             "end_date": "When you would have it back. After this day the catalog shows it as available again.",
         }
 
-    def __init__(self, *args, item=None, **kwargs):
+    def __init__(self, *args, item=None, member=None, **kwargs):
         self.item = item
+        self.member = member
         super().__init__(*args, **kwargs)
 
     def clean(self):
@@ -42,7 +43,7 @@ class RequestForm(forms.ModelForm):
         """
         cleaned = super().clean()
         if self.item is not None:
-            refusal = self.item.ask_refusal()
+            refusal = self.item.ask_refusal(self.member)
             if refusal:
                 raise ValidationError(refusal)
 
