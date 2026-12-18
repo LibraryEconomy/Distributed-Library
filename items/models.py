@@ -36,11 +36,11 @@ class ItemType(models.Model):
 
     class Meta:
         ordering = ("name", "category")
-        # The collection may hold two drills with the same name; the vocabulary may not.
+        # The collection may hold two drills with the same name. The vocabulary may not.
         unique_together = (("name", "category"),)
 
     def __str__(self):
-        """How this reads to a person, in an admin dropdown, or a command's report."""
+        """Name and category together, which is what tells two types of the same thing apart."""
         return f"{self.name} ({self.get_category_display()})"
 
 
@@ -53,13 +53,13 @@ class Item(models.Model):
     """
 
     class Availability(models.TextChoices):
-        """Computed from loans and condition by get_availability_status(), never stored."""
+        """Available or not, computed on every read and never stored."""
 
         AVAILABLE = "available", "Available"
         UNAVAILABLE = "unavailable", "Unavailable"
 
     class DepositTiers(models.IntegerChoices):
-        """Intended to gate what a member on trial may borrow. Nothing reads it yet."""
+        """The expense tier that a member on trial is gated against."""
 
         TIER_0 = 0
         TIER_1 = 1
@@ -67,10 +67,9 @@ class Item(models.Model):
         TIER_3 = 3
         TIER_4 = 4
 
-    # Basic fields
     name = models.CharField(max_length=200, blank=False)
     description = models.TextField(blank=True)
-    # Librarian-facing; description is the one members read.
+    # For a librarian's own use.
     notes = models.TextField(blank=True)
     last_exchanged = models.DateTimeField(null=True, blank=True)
     needs_repair = models.BooleanField(default=False)
@@ -78,7 +77,6 @@ class Item(models.Model):
     retired = models.BooleanField(default=False)
     max_loan_duration = models.IntegerField(null=True, blank=True)
 
-    # Relational fields
     item_type = models.ForeignKey(ItemType, related_name="items", on_delete=models.PROTECT)
     current_holder = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, related_name="held_items", on_delete=models.SET_NULL
@@ -87,17 +85,16 @@ class Item(models.Model):
         settings.AUTH_USER_MODEL, null=True, blank=True, related_name="bottomline_items", on_delete=models.SET_NULL
     )
 
-    # Choice fields
     deposit_tier = models.IntegerField(choices=DepositTiers.choices, default=DepositTiers.TIER_0, blank=False)
 
-    # The query the collection review runs, with the model rather than the command that uses it.
+    # The collection review's queries, kept with the model they run against.
     objects = ItemManager()
 
     class Meta:
         ordering = ("name",)
 
     def __str__(self):
-        """Says so out loud when an item has no bottomliner yet, rather than trailing a comma."""
+        """Names the bottomliner, or says there is none yet."""
         if self.bottomliner is None:
             return f"{self.name}, no bottomliner yet"
         return f"{self.name}, bottomliner: {self.bottomliner}"
@@ -108,10 +105,9 @@ class Item(models.Model):
     def ask_refusal(self, asked_by=None):
         """Why an ask for this item would go nowhere, or None when it could be answered.
 
-        The sentence form of ``can_be_requested()``, and the two read the same columns so they
-        cannot disagree. The same pair ``get_availability_status()`` and
-        ``get_unavailability_reason()`` are. ``asked_by`` makes the last check one about who is
-        asking.
+        One judgment in two shapes: ``can_be_requested()`` asks this the yes-or-no question, so the
+        link a member is offered and the refusal the form raises cannot disagree. ``asked_by`` makes
+        the last check one about who is asking.
         """
         if self.retired:
             return f"The group voted {self.name} out of the collection, so it is not lent out."
@@ -132,9 +128,9 @@ class Item(models.Model):
     def get_unavailability_reason(self):
         """Why the item cannot be borrowed, or None if it can.
 
-        The status stays a yes or a no and this is the sentence beside it, so that a member who could
-        fix something can tell a broken steamer from one that is upstate with somebody. Ordered
-        most-decisive first: an item the group has voted out is out whatever else is true of it.
+        A member who could fix something has to tell a broken steamer from one that is upstate with
+        somebody. Ordered most-decisive first: an item the group voted out is out whatever else is
+        true of it.
         """
         if self.retired:
             return "no longer in the collection"
@@ -144,14 +140,14 @@ class Item(models.Model):
             return "out of circulation"
 
         latest = None
-        # The holds the caller brought, when there are any. A row that never asked for them falls
-        # back to asking.
+        # Holds brought along by a prefetch when there are any. A row nobody prefetched asks
+        # for them.
         holds = getattr(self, "holds_today", None)
         if holds is None:
             holds = self.loans.holding_today()
         for loan in holds:
-            # Two holds can cover today when the next member has already asked, so the
-            # honest date is the later one.
+            # Two agreed windows can cover today, because overlap is never refused, so the honest
+            # date is the later one.
             latest = loan.end_date if latest is None or loan.end_date > latest else latest
 
         if latest is not None:
@@ -160,9 +156,8 @@ class Item(models.Model):
         return None
 
     def get_availability_status(self):
-        """
-        Returns whether or not this item is available: it has to be in the collection,
-        physically here, in working order, and not out on a loan today.
+        """Whether the item can be borrowed today: in the collection, physically here, in working
+        order, and not out on an agreed hold today.
 
         Computed from the reason rather than alongside it, so the word and the sentence under
         it cannot disagree.

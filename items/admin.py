@@ -1,4 +1,4 @@
-"""Catalog editing, which today means Django's default screens for both models."""
+"""Catalog editing through Django's default screens, for both models."""
 
 from django.contrib import admin
 

@@ -6,7 +6,7 @@ from users.models import User
 
 from .models import Item
 
-# Each custodian column and the box that says it is empty, with the phrase that box speaks.
+# Each custody column, the flag that says nobody is named in it, and the phrase that flag states.
 CUSTODY_PAIRS = (
     ("current_holder", "no_holder", "nobody holds it"),
     ("bottomliner", "no_bottomliner", "it has no fixed home"),
@@ -87,10 +87,9 @@ class ItemForm(forms.ModelForm):
     def clean(self):
         """What an empty custodian box means, which is the one thing the sheet cannot say.
 
-        The export writes a blank address for "nobody holds it", so a blank cell on the sheet can
-        only ever mean "leave it alone", and ``import_collection`` reads it that way.
-        The two ways of editing the catalog cannot disagree about silence. Saying nobody is what
-        the two boxes are for: an untouched column and an explicit nothing are different statements.
+        The export writes a blank address for "nobody holds it", so a blank cell can only ever mean
+        leave it alone. An untouched column and an explicit nothing are different statements, and the
+        two editors cannot disagree about silence.
         """
         cleaned = super().clean()
         for column, box, phrase in CUSTODY_PAIRS:
