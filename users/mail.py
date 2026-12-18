@@ -1,7 +1,7 @@
 """The mail that carries the signed link which makes an invited person a member.
 
 Plain text only. An invitation is a sentence and a link, and a text part is what every client
-renders; adding an HTML part would mean keeping two messages in agreement forever.
+renders. An HTML part would mean keeping two messages in agreement forever.
 """
 
 from django.conf import settings
@@ -13,7 +13,7 @@ from django.urls import reverse
 def send_invitation(invite):
     """Send the signed link that completes an invitation to the email address it was issued for.
 
-    Returns the message rather than nothing, so whoever asked can say what was sent.
+    Returns the message, so the caller can say what was sent.
     """
     link = f"{settings.SITE_URL.rstrip('/')}{reverse('users:invite-complete', args=[invite.token()])}"
     context = {"invite": invite, "link": link}

@@ -16,15 +16,15 @@ from .models import Invite, User
 class MemberAdmin(admin.ModelAdmin):
     """Members as a list a librarian can find somebody in.
 
-    No ``ordering`` is declared, so the changelist order is ``User.Meta.ordering``: one alphabetical
-    answer, used here and by anything else that lists people.
+    The order comes from ``User.Meta.ordering``, so the one alphabetical answer about people lives
+    in the model.
     """
 
     form = MemberChangeForm
     add_form = MemberCreationForm
     # Who the member is and how to email them. That is all that is needed here, since date_joined, role and
-    # current_standing have model defaults. ModelAdmin builds this screen from these fields alone, so
-    # a field added to MemberCreationForm does not appear until it is named here too.
+    # current_standing have model defaults. This screen shows the fields it names and no others, so a field
+    # the add form collects has to be named here too.
     add_fieldsets = (
         (None, {"classes": ("wide",), "fields": ("email", "first_name", "last_name", "password1", "password2")}),
     )
@@ -42,10 +42,10 @@ class MemberAdmin(admin.ModelAdmin):
             "Access",
             {
                 "fields": ("is_active", "is_staff"),
-                # is_superuser is left out on purpose, so this screen cannot hand out root, like createsuperuser.
-                # is_staff is what lets somebody reach this site at all, while role is what the app
-                # itself consults (User.is_librarian). MemberManager.create_superuser sets both, so
-                # ticking only one here splits a pair the rest of the app assumes go together.
+                # is_superuser is left out on purpose, so this screen cannot hand out root. is_staff
+                # is what lets somebody reach this site at all, while role is what the app consults.
+                # A superuser is given both, so ticking only one here splits a pair the rest of the
+                # app assumes travel together.
                 "description": "is_staff is what lets somebody reach this site.",
             },
         ),
@@ -104,11 +104,11 @@ class LiveInvitations(admin.SimpleListFilter):
 class InviteAdmin(admin.ModelAdmin):
     """Read-only on purpose.
 
-    The row is the record that a librarian offered membership. Nothing here may be written, added,
-    or deleted, and the token is never displayed: it is a link that works as-is, so printing it
-    would put a usable invitation in front of anyone allowed to look. Revoking an invitation is not
-    built, and deleting the row would not revoke one anyway, since expiry and use are what decide
-    whether a link opens the completion page.
+    The row records that a librarian offered membership, so this screen changes nothing: fields
+    are not editable, rows cannot be added or deleted, and the token is never displayed. It is a
+    link that works as-is, so displaying it would hand a usable invitation to anyone allowed to
+    look. Deleting a row would not revoke a link either, since expiry and use are what decide
+    whether it opens the completion page.
     """
 
     list_display = ("email", "created_by", "created_at", "expires_at", "link_works")

@@ -1,7 +1,7 @@
 """Managers for members and invitations.
 
-Nothing here imports users.models -- a manager reaches the class it is attached to
-through self.model, which is also what keeps this out of a circular import.
+A manager reaches the class it is attached to through ``self.model``, so there is no import of
+``users.models`` here and no circular import to work around.
 """
 
 from datetime import timedelta
@@ -24,8 +24,6 @@ class MemberManager(BaseUserManager):
         if not (extra_fields.get("first_name") and extra_fields.get("last_name")):
             raise ValueError("A member is a person, so they have a first name and a last name.")
         user = self.model(email=self.normalize_email(email), **extra_fields)
-        # password=None leaves the account unusable until one is set, which is what an
-        # invitation completes.
         user.set_password(password)
         user.save(using=self._db)
         return user
@@ -34,7 +32,7 @@ class MemberManager(BaseUserManager):
         """A sign-in for the admin, which makes that person a librarian too."""
         extra_fields.setdefault("is_staff", True)
         extra_fields.setdefault("is_superuser", True)
-        # Whoever can sign in to the admin is a librarian.
+        # A superuser is made a librarian too, so whoever can change everything approves members.
         extra_fields.setdefault("role", self.model.Roles.LIBRARIAN)
         if extra_fields.get("is_staff") is not True or extra_fields.get("is_superuser") is not True:
             raise ValueError("A superuser must have is_staff and is_superuser set to True.")
@@ -42,7 +40,7 @@ class MemberManager(BaseUserManager):
 
 
 class LibrarianManager(MemberManager):
-    """Inherits the email-based creation so Librarian.objects.create_user() works too."""
+    """Creation stays email-based, so ``Librarian.objects.create_user()`` works."""
 
     def get_queryset(self, *args, **kwargs):
         """Only the rows whose role is LIBRARIAN."""
@@ -51,14 +49,13 @@ class LibrarianManager(MemberManager):
 
 
 class InviteQuerySet(models.QuerySet):
-    """The one question anybody asks about an invitation, in the two directions it gets asked."""
+    """Whether an invitation still works, answered in both directions."""
 
     def live(self):
         """Invitations whose link still opens the completion page.
 
-        The queryset form of ``Invite.is_usable``, and the two have to say the same thing, which is
-        what the test in test_models.py pins. The admin's filter asks this instead of writing the
-        comparison again, so the rule keeps one home.
+        The queryset form of ``Invite.is_usable``. The row's answer and this one have to agree,
+        because a rule with two homes drifts.
         """
         return self.filter(used_at__isnull=True, expires_at__gt=timezone.now())
 
@@ -70,8 +67,7 @@ class InviteQuerySet(models.QuerySet):
 class InviteManager(models.Manager.from_queryset(InviteQuerySet)):
     """Invitations are created here so the length of the window is one expression.
 
-    The length is a setting rather than a number written here,
-    so it can be configurable by librarians.
+    The length comes from ``settings.INVITE_VALID_DAYS``, a value a chapter changes.
     """
 
     def create_for(self, email, created_by):

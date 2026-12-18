@@ -1,8 +1,7 @@
 """Views for the people who use the app.
 
-InviteCompleteView is for somebody with no account yet, since completing it is how you get one.
-InviteSendView is the other direction, and only accessible by librarians
-via ``LibrarianRequiredMixin`` in ``mixins.py``.
+One direction sends an invitation, which only a librarian may do. The other takes an invited
+stranger through becoming a member, which is how they get an account.
 """
 
 from django.contrib import messages
@@ -46,7 +45,7 @@ class InviteCompleteView(FormView):
     """Where an invited stranger becomes a member.
 
     No account is needed to reach it, because completing it is how you get one. Forged,
-    tampered, expired, already used, and pointing at a deleted invitation are all the same
+    tampered with, expired, already used, or aimed at a deleted invitation all read as the same
     404, so the page never tells a stranger which of them they just tried.
     """
 
@@ -55,7 +54,7 @@ class InviteCompleteView(FormView):
     success_url = reverse_lazy("items:inventory")
 
     def get_invite(self):
-        """The invitation this link is for, or a 404 when it opens nothing any more."""
+        """The invitation this link is for, or a 404 when it opens nothing."""
         invite = Invite.from_token(self.kwargs["token"])
         if invite is None or not invite.is_usable:
             raise Http404("This invitation is not valid.")

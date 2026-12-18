@@ -17,17 +17,16 @@ class MemberCreationForm(BaseUserCreationForm):
 
     class Meta:
         model = User
-        # The admin renders whatever MemberAdmin.add_fieldsets names, not this tuple, so the two have
-        # to agree -- this one is the declaration of intent, that one is the screen.
+        # The screen is built from the fieldsets the admin declares, not from this tuple, so the two
+        # have to agree: this one is the intent, that one is the screen.
         fields = ("email", "first_name", "last_name")
 
 
 class MemberChangeForm(UserChangeForm):
     """The admin's form for editing a member.
 
-    ``password`` is Django's read-only hash field, so a member's password is displayed as a hash
-    and cannot be typed into a screen. There is deliberately no way to write one from here: setting
-    a password belongs to the invitation, and a forgotten one goes through Django's own flow at
+    ``password`` is Django's read-only hash field, so a hash shows and cannot be typed. Setting a
+    password belongs to the invitation, and a forgotten one goes through Django's own flow at
     ``/accounts/password_reset/``.
     """
 
@@ -88,10 +87,9 @@ class InviteCompletionForm(forms.Form):
         self.invite = invite
 
     def clean(self):
-        """Reject an email address that already has a member, a mismatch, and a password
-        Django would refuse. The email address is never the visitor's to choose, so it is used
-        here and
-        never checked against what was typed.
+        """Refuse an email address that already has a member, a mismatched pair of passwords, and a
+        password Django would reject. The email address is the invitation's, never the visitor's to
+        choose, so it is used here but never compared against what was typed.
         """
         cleaned = super().clean()
 
@@ -123,9 +121,8 @@ class InviteCompletionForm(forms.Form):
     def save(self):
         """Create the member the invitation was for.
 
-        Called from inside the transaction that locked the invitation row, so one link
-        cannot produce two members. The manager is what hashes the password; nothing here
-        touches it directly.
+        Inside the transaction that locked the invitation row, so one link cannot produce two
+        members.
         """
         return User.objects.create_user(
             self.invite.email,

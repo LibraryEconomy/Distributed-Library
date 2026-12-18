@@ -13,8 +13,8 @@ class CanonicalEmailField(models.EmailField):
     """An email address is an identity here, so case is not part of it.
 
     Mail itself treats the local part as case-insensitive, so "Leonardo@" and "leonardo@"
-    are one member. get_prep_value covers lookups and the row; pre_save covers the object in
-    Python, which is what lets an invitation's email address be compared to a member's.
+    are one member. ``get_prep_value`` covers the lookups and the row and ``pre_save`` covers the
+    object in Python, which is what lets an invitation's email address be compared to a member's.
     """
 
     def get_prep_value(self, value):
@@ -35,12 +35,11 @@ class CanonicalEmailField(models.EmailField):
 class User(AbstractUser):
     """A person the library has let in, known by their email address.
 
-    There is no username, the email address is the identity and it is unique. Standing is the
-    gate on what a newer member may borrow and role says who has stewardship duties, but
-    nothing enforces either yet.
+    There is no username: the email address is the identity and it is unique. Standing gates what
+    a newer member may borrow, and role says who has stewardship duties.
     """
 
-    # The importer dedupes on this and the invite flow will look members up by it.
+    # The identity a person is known by: unique, and what the collection review and the invitation both match on.
     email = CanonicalEmailField("email address", blank=False, unique=True)
 
     # A member has no handle. Keeping the inherited column would mean storing a copy of
@@ -51,7 +50,7 @@ class User(AbstractUser):
     REQUIRED_FIELDS = ("first_name", "last_name")
 
     # AbstractUser leaves both blank, which is the only reason a member with no name could be made
-    # at all. Set on the model so every form takes the rule from here, including any built later.
+    # at all. Set on the model so every form takes the rule from here.
     first_name = models.CharField(max_length=150, blank=False)
     last_name = models.CharField(max_length=150, blank=False)
 
@@ -59,29 +58,23 @@ class User(AbstractUser):
     home_address = models.TextField(blank=True)
 
     class Standings(models.TextChoices):
-        """
-        Eventually will contain more values based off of policy decisions.
-        """
+        """Trial or unrestricted: the gate on what a newer member may borrow."""
 
         TRIAL = "TRIAL", "Trial"
         UNRESTRICTED = "UNRESTRICTED", "Unrestricted"
 
     class Roles(models.TextChoices):
-        """
-        Eventually will contain more values as development progresses.
-        """
+        """Member or librarian: who carries stewardship duties."""
 
         MEMBER = "MEMBER", "Member"
         LIBRARIAN = "LIBRARIAN", "Librarian"
 
-    # Choice fields
     base_role = Roles.MEMBER
     role = models.CharField(max_length=50, choices=Roles.choices, default=Roles.MEMBER)
     current_standing = models.CharField(max_length=50, choices=Standings.choices, default=Standings.TRIAL)
 
-    # Alphabetical by email address, because that is what a member is known by and it is the only
-    # answer anything listing people needs. The admin's changelist has no ordering of its own, so
-    # this is what it uses.
+    # Alphabetical by the email address, because that is what a person is known by and the only
+    # answer anything that lists people needs.
     class Meta:
         ordering = ("email",)
 
@@ -96,8 +89,8 @@ class User(AbstractUser):
         return super().save(*args, **kwargs)
 
     def __str__(self):
-        """What a page calls a person. The email address stays out of it, because every template that
-        names somebody reaches for this one line."""
+        """A person's name and nothing else, so a screen that merely names somebody cannot print their
+        email address."""
         return f"{self.first_name} {self.last_name}"
 
     @property
@@ -113,14 +106,12 @@ class User(AbstractUser):
 class Librarian(User):
     """A member with stewardship duties, as a proxy so there stays one table of people.
 
-    Created through this, the row gets the LIBRARIAN role, and querying it returns only
+    Saving through this gives the row the LIBRARIAN role, and a query on it returns only
     librarians.
     """
 
-    # This sets the user role to LIBRARIAN during record creation
     base_role = User.Roles.LIBRARIAN
 
-    # Ensures queries on the Librarian model return only Librarians
     objects = LibrarianManager()
 
     class Meta:
@@ -145,20 +136,19 @@ class Invite(models.Model):
         settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="invitations_sent"
     )
     created_at = models.DateTimeField(auto_now_add=True)
-    # The only clock the app uses for expiry. signing's own max_age is deliberately unused.
+    # The clock expiry reads. A max_age on signing itself would be a second one.
     expires_at = models.DateTimeField()
-    # Stamped when somebody completes the page the link opens, so a link works once.
+    # The moment the invitation is redeemed, so a link works once.
     used_at = models.DateTimeField(null=True, blank=True)
 
     objects = InviteManager()
 
-    # Namespaces the signature, so a token minted for some other feature cannot be read as
-    # an invitation even though both are signed with the same key.
+    # A separate scope, so a token minted for another feature cannot read as an invitation here
+    # even though both are signed with the same key.
     SIGNING_SCOPE = "users.Invite"
 
     class Meta:
-        # Newest first, so the screen a librarian works from shows the live invitations
-        # before the lapsed ones.
+        # Newest first, so live invitations come before lapsed ones.
         ordering = ("-created_at", "id")
 
     def __str__(self):
@@ -170,12 +160,7 @@ class Invite(models.Model):
 
     @classmethod
     def from_token(cls, token):
-        """The invitation a link refers to, or None when the link is not usable.
-
-        Forged, tampered, signed with a rotated SECRET_KEY, and pointing at a deleted row
-        all look the same from here: there is no invitation behind the link. The view turns
-        that into a single 404 rather than telling a stranger which of the four it was.
-        """
+        """The invitation a link refers to, or None when the link opens no invitation."""
         try:
             payload = signing.loads(token, salt=cls.SIGNING_SCOPE)
         except signing.BadSignature:
@@ -184,5 +169,5 @@ class Invite(models.Model):
 
     @property
     def is_usable(self):
-        """Whether the link still opens the completion page. The only place that asks."""
+        """Whether the link still opens the completion page."""
         return self.used_at is None and self.expires_at > timezone.now()
