@@ -23,14 +23,12 @@ class Loan(models.Model):
         COMPLETE = "cmpl", "Completed"
         DECLINED = "dcln", "Declined"
 
-    # Basic fields
     start_date = models.DateField()
     end_date = models.DateField()
 
-    # Change to True once it is confirmed that the item has changed hands.
+    # True once a handoff is confirmed, not when the holder accepts.
     exchanged = models.BooleanField(default=False)
 
-    # Relational fields
     # PROTECT, not CASCADE: keep the record of the exchange, whichever end gets deleted.
     item = models.ForeignKey("items.Item", related_name="loans", on_delete=models.PROTECT)
 
@@ -38,21 +36,19 @@ class Loan(models.Model):
 
     to_member = models.ForeignKey(settings.AUTH_USER_MODEL, related_name="loans_as_borrower", on_delete=models.PROTECT)
 
-    # Choice fields
     status = models.CharField(max_length=4, default=Statuses.REQUEST, choices=Statuses.choices, blank=False)
 
-    # An optional field for the holder of an item to say why they are declining a borrow request.
+    # Why the holder says no. Optional.
     decline_reason = models.CharField(max_length=300, blank=True)
 
-    # Add our custom manager for this class for convenient query methods.
     objects = LoansManager()
 
-    # Namespaces the signature, so a token minted for some other feature cannot be read as an
-    # answer to this request even though both are signed with the same key.
+    # A separate scope, so a token minted for another feature cannot read as an answer here even
+    # though both are signed with the same key.
     SIGNING_SCOPE = "loans.Loan"
 
     class Meta:
-        # Newest request first, id breaks ties.
+        # The window that starts latest comes first, so an id is the only tie left to break.
         ordering = ("-start_date", "id")
 
     def __str__(self):
@@ -68,12 +64,7 @@ class Loan(models.Model):
 
     @classmethod
     def from_answer_token(cls, token):
-        """The request a link refers to, or None when the link does not belong to a request.
-
-        Forged, tampered, signed with a rotated SECRET_KEY, and pointing at a deleted row all look
-        the same from here. The view turns that into one 404 rather than telling a stranger which
-        of the four it was.
-        """
+        """The request a link refers to, or None when it refers to no row this library can answer."""
         try:
             payload = signing.loads(token, salt=cls.SIGNING_SCOPE)
         except signing.BadSignature:
@@ -84,7 +75,7 @@ class Loan(models.Model):
         """Why this request cannot be answered, or None when the holder can still answer it.
 
         Neither refusal looks at the item: a thing retired or broken since the ask is still something
-        its holder may say yes to, and the catalog already reads those columns.
+        its holder may say yes to.
         """
         if self.status != self.Statuses.REQUEST:
             return f"{self.from_member.get_full_name()} already answered this request for {self.item.name}."
@@ -97,8 +88,8 @@ class Loan(models.Model):
         return self.answer_refusal() is None
 
     def can_be_completed_by(self, user):
-        """Determines whether this member may say the hold is over based on whether they are holding it
-        during a currently active loan, or they are a librarian.
+        """Whether this member may say the hold is over: whoever the item came to, or any librarian,
+        and only while the agreed window still covers today.
         """
         if not user.is_authenticated or self.status != self.Statuses.ACCEPTED:
             return False

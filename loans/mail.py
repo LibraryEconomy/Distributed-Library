@@ -19,7 +19,7 @@ def send_ask(loan):
         subject=render_to_string("loans/emails/ask_subject.txt", context).strip(),
         body=render_to_string("loans/emails/ask_body.txt", context),
         to=[loan.from_member.email],
-        # A holder hitting Reply should reach the neighbor who asked.
+        # A holder who replies reaches the member who asked.
         reply_to=[loan.to_member.email],
     )
     message.send()

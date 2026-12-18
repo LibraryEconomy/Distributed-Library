@@ -1,4 +1,4 @@
-"""Forms related to members requesting to loan an item."""
+"""The dates an ask carries, and the box a holder may fill in when they say no."""
 
 from typing import ClassVar
 
@@ -11,16 +11,15 @@ from .models import Loan
 class RequestForm(forms.ModelForm):
     """The two dates, and the checks that keep an unanswerable ask out of the table.
 
-    The item and the member arrive as keywords because the page is about an item rather than a row,
-    and one check is about the item alone while the other is about who is standing in front of it.
+    One check is about the item alone; the other is about who is standing in front of it.
     """
 
     class Meta:
         model = Loan
         fields = ("start_date", "end_date")
-        # The browser's own calendar, the same no-JS bargain as the item form's datalist. The
-        # format is not decoration: a <input type="date"> shows nothing at all unless its value is
-        # YYYY-MM-DD, and a chapter running another locale would otherwise render "20.12.2026".
+        # The browser's own calendar, so no script is involved. The format is not decoration: a
+        # <input type="date"> shows nothing at all unless its value is YYYY-MM-DD, and another locale
+        # would otherwise render "20.12.2026".
         widgets: ClassVar[dict] = {
             "start_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
             "end_date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
@@ -36,7 +35,8 @@ class RequestForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
 
     def clean(self):
-        """What the page cannot check by hiding a link, making it not susceptible to bookmarking.
+        """Refused here rather than only by a link left hidden, so an ask that arrives some other way
+        cannot be recorded either.
 
         The item says why an ask goes nowhere, so the form keeps no copy of what makes an item
         unborrowable.

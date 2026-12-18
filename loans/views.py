@@ -29,7 +29,6 @@ class LoanCreateView(LoginRequiredMixin, CreateView):
     form_class = RequestForm
 
     def dispatch(self, request, *args, **kwargs):
-        """Make sure the Item instance exists."""
         self.item = get_object_or_404(Item, pk=kwargs["item_id"])
         self.user = request.user
         return super().dispatch(request, *args, **kwargs)
@@ -43,7 +42,7 @@ class LoanCreateView(LoginRequiredMixin, CreateView):
         return kwargs
 
     def form_valid(self, form):
-        """Record the ask only once the holder has actually been sent the message."""
+        """Record the ask only if the message to the holder goes out."""
         form.instance.item = self.item
         form.instance.from_member = self.item.current_holder
         form.instance.to_member = self.user
@@ -81,14 +80,13 @@ class LoanCreateView(LoginRequiredMixin, CreateView):
 
 
 class LoanAnswerView(View):
-    """The page the holder answers, mounted twice: once to say yes, once to say no.
+    """The page the holder answers: one mounting says yes, one says no.
 
-    Which state a POST writes is decided by the URL, before this class runs, so nothing a request
-    carries can ask one mounting to record what the other one records. No account is needed, because
-    a holder arrives here from their mail with a signed token."""
+    Which state a POST writes is decided by the URL rather than by anything the request carries, so a
+    forged field cannot make the yes page record a no. No account is needed: the signed token is the
+    whole of the holder's proof."""
 
-    # Each mounting names the state it writes and the page it renders, and offers a box only if it
-    # has one to fill in.
+    # Set by each mounting: the state a POST writes, and the box it offers when there is one.
     status = None
     form_class = None
 
@@ -101,8 +99,7 @@ class LoanAnswerView(View):
         loan = loan_or_404(self.kwargs["token"])
         form = self.form_class(request.POST) if self.form_class is not None else None
         if form is not None and not form.is_valid():
-            # A rejection hands the user back the words they typed rather
-            # than making somebody retype a sentence they already wrote.
+            # A rejection hands back the words the member typed.
             return render(request, self.template_name, {"loan": loan, "refusal": None, "form": form})
 
         with transaction.atomic():
@@ -130,7 +127,7 @@ class LoanAnswerView(View):
 
 
 class LoanAcceptView(LoanAnswerView):
-    """The holder's yes, and the only page that writes ``acpt``."""
+    """The holder's yes. ``acpt`` exists only as the result of this click."""
 
     template_name = "loans/loan_accept.html"
     status = Loan.Statuses.ACCEPTED
@@ -144,7 +141,7 @@ class LoanAcceptView(LoanAnswerView):
 
 
 class LoanDeclineView(LoanAnswerView):
-    """The holder's no, and the only page that writes ``dcln``."""
+    """The holder's no. ``dcln`` exists only as the result of this click."""
 
     template_name = "loans/loan_decline.html"
     status = Loan.Statuses.DECLINED
@@ -160,10 +157,10 @@ class LoanDeclineView(LoanAnswerView):
 
 
 class LoanCompleteView(LoginRequiredMixin, View):
-    """The write behind the button on the item page that designates a hold is complete.
+    """Say a hold is over.
 
-    There isn't a confirmation page, as the user lands back on the same page
-    with a message that explains what happened.
+    No confirmation page: the member lands back where they came from with a message that says what
+    happened.
     """
 
     def post(self, request, pk):
@@ -181,8 +178,8 @@ class LoanCompleteView(LoginRequiredMixin, View):
 def loan_or_404(token):
     """The request this link is for, or a 404 when it opens nothing.
 
-    Forged, tampered, signed with a rotated SECRET_KEY, and pointing at a deleted row all look
-    the same from here, so the page never tells a stranger which of them they just tried.
+    A forged link, a tampered one, one signed with a rotated SECRET_KEY, and one that points at a
+    deleted row all look the same from here, so nobody learns which of them they just tried.
     """
     loan = Loan.from_answer_token(token)
     if loan is None:
