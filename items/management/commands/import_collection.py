@@ -31,7 +31,7 @@ from django.db import transaction
 from items.models import Item, ItemType
 from users.models import User
 
-# The eleven columns the importer reads, in the order the export writes them.
+# The columns this command reads, in the order the sheet presents them.
 IMPORTED = (
     "id",
     "name",
@@ -45,12 +45,12 @@ IMPORTED = (
     "needs_repair",
     "notes",
 )
-# Read so the unknown-column warning stays quiet about the four the export adds. Never written.
+# Context columns, read only so the unknown-column warning stays quiet about them.
 IGNORED = ("current_holder_name", "bottomliner_name", "last_exchanged", "loan_count")
 
 CATEGORY_CODES = {label: code for code, label in ItemType.Categories.choices}
 # Matched case-folded, because a spreadsheet lowercases a label as easily as a person does. Safe to
-# do: no two of the eleven labels collide once folded.
+# do: no two labels collide once folded.
 FOLDED_CODES = {label.lower(): code for label, code in CATEGORY_CODES.items()}
 
 
@@ -61,8 +61,8 @@ class RowError(Exception):
 def column_name(header):
     """``name (required)`` becomes ``name``.
 
-    The export writes the instruction into every header because a CSV cannot hold a comment, which
-    is what lets this recover the columns without a second list of names to keep in sync.
+    The instruction lives inside every header because a CSV cannot hold a comment, which is what lets
+    this recover the column without a second list of names to keep in sync.
     """
     return header.split(" (", 1)[0].strip().lower()
 
@@ -141,7 +141,7 @@ def target_item(identifier, *, number):
     if not identifier:
         return None
     if not identifier.isdecimal():
-        raise RowError(f"row {number}: id {identifier!r} is not a number. The id column is written by the export.")
+        raise RowError(f"row {number}: id {identifier!r} is not a number. Ids come from an export, not from typing.")
     item = Item.objects.filter(pk=int(identifier)).first()
     if item is None:
         raise RowError(
@@ -184,9 +184,9 @@ def apply_row(row, *, number, report):
             item.retired = not yes_or_no(keep, number=number, column="keep")
         created = False
 
-    # One pass for both paths. A fresh Item carries the model's own defaults for the flags, so
-    # leaving a blank cell alone here means the same rule the update path intends -- and this stops
-    # being the second place that has to know what ``in_circulation`` and ``needs_repair`` default to.
+    # One pass for both paths: a fresh Item carries the model's own defaults for the flags, so a blank
+    # cell left alone here is the same rule the update path intends, and the defaults are known in one
+    # place.
     for column in ("in_circulation", "needs_repair"):
         cell = values.get(column, "")
         if cell:
@@ -255,7 +255,7 @@ class Command(BaseCommand):
             if report.errors or options["dry_run"]:
                 transaction.set_rollback(True)
 
-        # Chosen once, so a dry run never announces in the past tense a thing it has rolled back.
+        # Chosen once, so a dry run never reports in the past tense something it rolled back.
         if options["dry_run"]:
             create_verb, write_verb = "would create", "would write"
         else:

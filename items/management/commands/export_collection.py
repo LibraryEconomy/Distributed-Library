@@ -1,10 +1,9 @@
 """Write the catalog out as the sheet the collection review is done in.
 
-The sheet is generated from the database, so that it doesn't become a second source of truth.
-Re-importing what this writes is meant to change nothing, so the header carries its own
-instructions in parentheses. A CSV cannot hold a comment, and the header is the only text
-A librarian is guaranteed to read. Columns marked read-only exist so two identically-named
-rows can be told apart in the sheet.
+The sheet is generated from the database, so it cannot become a second source of truth. Re-importing
+what this writes changes nothing, which is why the header carries its own instructions in
+parentheses: a CSV cannot hold a comment, and the header is the only text a librarian is guaranteed to
+read. Columns marked read-only exist so a person can tell two same-named items apart while editing.
 """
 
 import csv
@@ -54,7 +53,7 @@ def review_row(item):
         holder.email if holder else "",
         bottomliner.email if bottomliner else "",
         yes_or_no(item.in_circulation),
-        # The sheet's mirror of retired. `import_collection` reads a no as retire, not delete.
+        # The sheet's mirror of retired: a no retires the item, it does not delete it.
         yes_or_no(not item.retired),
         yes_or_no(item.needs_repair),
         item.notes,
