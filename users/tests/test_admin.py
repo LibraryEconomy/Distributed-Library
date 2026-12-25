@@ -1,11 +1,9 @@
-"""Tests for the two admin screens in users/admin.py.
+"""Tests for the admin screens a librarian has.
 
-These exist because the admin was the one screen a librarian was told to use and could not: the
-default ModelAdmin built its form from the model, so the password arrived as a plain text box and
-date_joined, role and current_standing were demanded on every create. Tests named for a defect are
-deliberate -- if one of them starts failing, the defect is back.
+The admin builds its form from the model, which is how a plain text password box and three demanded
+columns reached a screen meant for a librarian.
 
-The admin is behind is_staff, so every test here signs in as the superuser that createsuperuser
+The admin is behind ``is_staff``, so every test here signs in as the superuser ``createsuperuser``
 would make.
 """
 
@@ -93,13 +91,14 @@ class MemberAdminTests(TestCase):
         assert set(form.fields) == {"email", "first_name", "last_name", "password1", "password2"}
 
     def test_a_member_cannot_be_added_without_a_name(self):
-        """The hole this closes. Makes sure that a member cannot be created with only an email address."""
+        """A member is a person, so the screen refuses one with no name."""
         response = self.post_add(first_name="", last_name="")
         assert response.status_code == 200, "the admin re-renders the form rather than saving"
         assert User.objects.filter(email="donatello@example.com").count() == 0
 
     def test_a_member_can_be_added_without_naming_a_role_or_a_date(self):
-        """Ensures that new members have the correct role when created."""
+        """Nothing on this screen names a role or a date, so the row has to arrive with the
+        model's own defaults."""
         response = self.post_add()
         assert response.status_code == 302, response.content.decode()
         added = User.objects.get(email="donatello@example.com")
@@ -129,21 +128,19 @@ class MemberAdminTests(TestCase):
 
     def test_the_change_page_shows_the_hash_and_offers_no_box_to_type_a_password(self):
         """Editing a member cannot set a password. The hash is displayed so a librarian can see
-        the account has one; setting one is the invitation's job and resetting one is not built.
+        the account has one, and setting one is the invitation's job.
         """
         html = self.change_page(self.member).content.decode()
         assert "pbkdf2_" in html, "the stored hash is displayed"
         assert 'name="password"' not in html
 
     def test_typing_a_password_into_the_change_page_changes_nothing(self):
-        """The edit-side twin of the plaintext-box defect. A crafted POST cannot put a password
-        in through a field that is not in the form.
-        """
+        """A crafted POST cannot put a password in through a field the form never had."""
         before = self.member.password
         self.post_change(self.member, password="not-the-members-password")
         assert User.objects.get(pk=self.member.pk).password == before
 
-    def test_the_dates_are_displayed_and_never_written(self):
+    def test_the_join_date_is_not_a_field_the_change_form_offers(self):
         """date_joined and last_login are Django's to write. Listed in the fieldsets so a
         librarian can see them, kept out of the form so a POST cannot invent a join date.
         """
@@ -152,8 +149,8 @@ class MemberAdminTests(TestCase):
         assert "last_login" not in form.fields
 
     def test_a_member_can_be_made_a_librarian_at_this_screen(self):
-        """The role has to be settable somewhere, since public signup is gone and
-        createsuperuser only ever makes the first one.
+        """The role has to be settable somewhere: there is no public signup, and
+        ``createsuperuser`` only ever makes the first one.
         """
         self.post_change(self.member, role=User.Roles.LIBRARIAN)
         assert User.objects.get(pk=self.member.pk).is_librarian
@@ -169,8 +166,8 @@ class MemberAdminTests(TestCase):
         assert not User.objects.get(pk=self.member.pk).is_superuser
 
     def test_the_list_orders_members_by_email_address(self):
-        """The reader User.Meta.ordering has been waiting for. MemberAdmin declares no ordering
-        of its own, so if this order ever changes, it changed in the model where it belongs.
+        """The order lives in ``User.Meta.ordering``: this screen declares none of its own, so an
+        order that changed, changed in the model.
         """
         for first, last, email in (
             ("Zoe", "Vega", "zoe@example.com"),

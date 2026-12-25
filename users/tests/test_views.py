@@ -19,9 +19,9 @@ PASSWORD = "one-twenty-two-and-an-eighth"
 class InviteCompletionTests(TestCase):
     """Tests for the page an invitation opens.
 
-    What makes a token usable is tested in test_models.py. These are about what a stranger can
-    and cannot make the page do, since this is the only view in the app an anonymous visitor
-    is expected to POST to.
+    What makes a token usable is the model's own question. These are about what a stranger can and
+    cannot make the page do, since this is the only view an anonymous visitor is expected to POST
+    to.
     """
 
     EMAIL = "michelangelo@example.com"
@@ -89,9 +89,8 @@ class InviteCompletionTests(TestCase):
         assert self.post()["Location"] == reverse("items:inventory")
 
     def test_completing_the_link_signs_the_person_in(self):
-        """They proved control of the mailbox a librarian chose; asking them to type the
-        password they just set again would be ceremony. Delete the auth_login call in the
-        view and this fails."""
+        """They proved control of the mailbox a librarian chose, so asking them to type the
+        password they just set again would be ceremony."""
         self.post()
         assert get_user(self.client) == User.objects.get()
 
@@ -102,13 +101,13 @@ class InviteCompletionTests(TestCase):
         assert "Welcome to the Distributed Library, Michelangelo." in [str(m) for m in response.context["messages"]]
 
     def test_a_link_that_opened_nothing_greets_nobody(self):
-        """The welcome is the library saying you belong, so a link that turned out to be used must not
-        leave one sitting there for the next stranger to read, greeting them by a name."""
+        """The welcome is the library saying you belong, so a link that turned out to be used must
+        not leave one sitting there for the next stranger to read."""
         self.post(follow=True)
         assert self.post().status_code == 404
         assert self.said() == []
 
-    def test_the_address_comes_from_the_invitation_not_from_the_form(self):
+    def test_the_email_address_comes_from_the_invitation_not_from_the_form(self):
         """The signature vouches for the address, so the form is not allowed to overrule
         it. This is what makes the missing email field a decision rather than an omission."""
         assert self.post(email="shredder@example.com").status_code == 302
@@ -163,10 +162,10 @@ class InviteCompletionTests(TestCase):
         assert response.status_code == 200
         assert not User.objects.exists()
 
-    def test_an_invitation_to_an_address_that_already_has_a_member_says_so(self):
-        """Reachable because an admin can create a member directly, leaving the invitation
-        unused. Without this check the POST would reach Postgres and die on the unique
-        constraint instead of telling the person what happened."""
+    def test_an_invitation_to_an_email_address_that_already_has_a_member_says_so(self):
+        """Reachable because a member can arrive through the admin while their invitation sits
+        unused. Without this check the POST would reach Postgres and die on the unique constraint
+        instead of telling the person what happened."""
         User.objects.create_user(self.EMAIL, password=PASSWORD, first_name="Michelangelo", last_name="Hamato")
         response = self.post()
         assert response.status_code == 200
@@ -177,8 +176,8 @@ class InviteCompletionTests(TestCase):
 class InviteSendTests(TestCase):
     """Tests for the screen a librarian invites somebody from.
 
-    What the link does once it is opened belongs to InviteCompletionTests above. This class is
-    about who may hand out membership, and it ends by proving the two halves agree about the link.
+    Who may hand out membership, and that the two halves agree about the link: what the link does
+    once it is opened is the question the class above asks.
     """
 
     LIBRARIAN = "splinter@example.com"
@@ -273,11 +272,10 @@ class InviteSendTests(TestCase):
     def test_the_email_tells_them_when_the_link_lapses_in_the_library_s_zone(self):
         """A date means nothing to the reader unless it is in their own calendar.
 
-        00:30 UTC on the 22nd is still the 21st in New York, so an email naming the 22nd would be a
-        small lie about when the link dies. The instant is crafted rather than left to now() because
-        the request-driven version of this test is green for nineteen hours a day and red for five,
-        which is how the first one I wrote got committed: the template's date filter localizes and
-        django.utils.formats.date_format does not, so the two sides only agree most of the time.
+        00:30 UTC on the 22nd is still the 21st in New York, so an email naming the 22nd lies about
+        when the link dies. The instant is crafted rather than left to now() because a
+        request-driven version is green for nineteen hours a day and red for five: the template's
+        date filter localizes and ``date_format`` does not, so the two agree only part of the time.
         """
         lapses = datetime(2026, 12, 22, 0, 30, tzinfo=UTC)
         assert timezone.localtime(lapses).date() == date(2026, 12, 21), "this test needs the zones to disagree"
@@ -294,9 +292,9 @@ class InviteSendTests(TestCase):
         assert "Splinter" in mail.outbox[0].body
 
     def test_an_existing_member_is_not_invited_again(self):
-        """Refused case-insensitively, because the email address is an identity: an account saved in
-        lowercase is still refused in capitals. That is CanonicalEmailField's get_prep_value
-        doing it, which is why the form does not lowercase anything itself."""
+        """Refused case-insensitively, because the email address is an identity: an account saved
+        in lowercase is still refused in capitals. The column lowercases on the way in, so the form
+        does not lowercase anything itself."""
         self.client.force_login(self.librarian)
         response = self.client.post(self.url, {"email": "KARAI@Example.com"})
         assert response.status_code == 200
@@ -310,10 +308,9 @@ class InviteSendTests(TestCase):
         assert mail.outbox == []
 
     def test_an_invitation_with_no_sender_still_arrives_and_names_nobody(self):
-        """The screen always records who sent it, so this row only comes from the shell or a
-        future importer. send_invitation is called directly because nothing else can produce it,
-        and the two things a senderless invitation must get right are the greeting that does not
-        name a person and the absence of a Reply-To that would point at nobody."""
+        """The screen always records who sent it, so a row with no sender only comes from the
+        shell. The two things a senderless invitation must get right are a greeting that names no
+        person and no Reply-To header."""
         invite = Invite(email="donatello@example.com", expires_at=timezone.now() + timedelta(days=1))
         message = send_invitation(invite)
         # EmailMessage normalizes a missing Reply-To to [], never None, so the assertion that
@@ -325,7 +322,7 @@ class InviteSendTests(TestCase):
 
     def test_a_name_with_an_apostrophe_arrives_as_written(self):
         """A message declared plain text is still escaped by the template engine, so a name with an
-        apostrophe reaches the reader as the markup a browser would have needed."""
+        apostrophe reaches the reader as the markup a browser would need."""
         inviter = User.objects.create_user(
             "april@example.com", password=PASSWORD, first_name="April", last_name="O'Neil"
         )

@@ -1,8 +1,7 @@
 """Tests for users.models.
 
-Most of these are SimpleTestCase, asserting on field defaults and class attributes
-with no database. EmailUniquenessTests is the exception: uniqueness is enforced by
-the schema, so proving it needs rows.
+Field defaults and class attributes are asked without a database. Anything that has to be true in
+the schema is asked with rows.
 """
 
 import json
@@ -25,34 +24,29 @@ class UserDefaultTests(SimpleTestCase):
         assert User(email="michelangelo@example.com").role == User.Roles.MEMBER
 
     def test_new_members_start_on_trial(self):
-        """Trial is the intended policy gate -- fewer items, shorter holds -- but
-        nothing in the app enforces the difference yet, and whether the concept
-        survives at all is a question for the membership."""
+        """Trial is the intended gate on what a newer member may borrow and nothing
+        enforces the difference, so this pins the default rather than the policy."""
         assert User(email="michelangelo@example.com").current_standing == User.Standings.TRIAL
 
     def test_librarian_proxy_declares_its_base_role(self):
-        """User.save() copies base_role into role on insert, which is how a Librarian
-        created through the proxy ends up with the LIBRARIAN role.
-        """
+        """Each class declares the role its rows start with, which is the only reason the proxy
+        produces librarians."""
         assert Librarian.base_role == User.Roles.LIBRARIAN
         assert User.base_role == User.Roles.MEMBER
 
-    def test_contact_fields_are_not_schema_required(self):
-        """A member who attends a meeting and gets
-        approved should not be blocked over a missing street number.
-        """
+    def test_a_member_may_leave_the_contact_fields_blank(self):
+        """Nobody is turned away at the door over a missing street number."""
         required = {f.name for f in User._meta.get_fields() if getattr(f, "blank", True) is False}
 
         for field in ["phone_number", "home_address"]:
             with self.subTest(field=field):
                 assert field not in required, f"{field} became required."
 
-    def test_email_is_the_unique_key(self):
-        """The importer dedupes on it and the invite flow will find members by it.
+    def test_the_email_address_is_unique_and_cannot_be_left_blank(self):
+        """A member is known by this alone, so it is unique and it is always asked for.
 
-        blank is False because Postgres treats '' as a value, allowing one member
-        without an address would mean rejecting the second one, which is a worse
-        failure than asking for it.
+        ``blank`` is False because Postgres treats ``''`` as a value: admitting one member with no
+        address means refusing the next one, which is a worse failure than asking for it.
         """
         email = User._meta.get_field("email")
         assert email.unique is True
@@ -71,8 +65,8 @@ class MemberNamingTests(SimpleTestCase):
     """What a member is called when a page names them."""
 
     def test_a_person_is_named_without_their_email_address(self):
-        """Make sure a person's email address isn't displayed in the member string,
-        to prevent it from leaking."""
+        """Naming a person prints their name, so a screen that merely names somebody cannot print
+        their email address."""
         member = User(first_name="Donatello", last_name="Hamato", email="donatello@example.com")
         assert str(member) == "Donatello Hamato"
 
@@ -86,10 +80,9 @@ class EmailUniquenessTests(TestCase):
         User.objects.create(first_name="Michelangelo", last_name="Hamato", email="michelangelo@example.com")
 
     def test_a_second_member_cannot_claim_the_same_email(self):
-        """full_clean() is what a form or an admin edit hits; the raw IntegrityError is
-        what the importer hits, because save() does not validate. Both are asserted so
-        the constraint is pinned at the model and in the schema, not just in the
-        migration that already ran."""
+        """Both doors: ``full_clean()`` is where a form refuses, and a raw ``IntegrityError`` is
+        where a write that skips validation reaches. Asserting only the first would leave the
+        constraint trusted in the schema rather than proved."""
         duplicate = User(first_name="Michelangelo", last_name="Hamato", email="michelangelo@example.com")
         with self.assertRaises(ValidationError) as caught:
             duplicate.full_clean()
@@ -99,12 +92,9 @@ class EmailUniquenessTests(TestCase):
             User.objects.create(first_name="Michelangelo", last_name="Hamato", email="michelangelo@example.com")
 
     def test_a_member_can_be_created_from_a_name_and_an_email_alone(self):
-        """What blank=True is actually for. create() never asks, so asserting the
-        attribute alone would prove nothing.
-
-        All five intake columns are in the form so a required phone_number is
-        something it can notice.
-        """
+        """What ``blank=True`` is for: nothing asks on a member's behalf, so the attribute alone
+        would prove nothing. All five intake columns are in the form, so a ``phone_number`` that
+        turned required is something this notices."""
         member_form = modelform_factory(
             User, fields=["first_name", "last_name", "email", "phone_number", "home_address"]
         )
@@ -119,12 +109,11 @@ class EmailUniquenessTests(TestCase):
 
 
 class EmailIdentityTests(TestCase):
-    """A member IS their email address.
+    """A member is their email address.
 
-    The manager is exercised directly because the invite flow and the importer both go
-    through it, and login is exercised through the client rather than by reading
-    attributes -- USERNAME_FIELD is consulted by Django's own backend, so only a real
-    sign-in proves it is wired up.
+    Creation goes through the manager, because that is the door every member comes through, and
+    sign-in goes through the client rather than by reading attributes: ``USERNAME_FIELD`` is
+    consulted by Django's own backend, so only a real sign-in proves it is wired up.
     """
 
     PASSWORD = "sunny-bicycle"
@@ -137,18 +126,18 @@ class EmailIdentityTests(TestCase):
         assert member.has_usable_password()
         assert member.role == User.Roles.MEMBER, "the manager must not skip User.save()'s role assignment"
 
-    def test_a_librarian_created_through_the_proxy_is_a_librarian(self):
-        """save() assigns base_role on insert, and that mechanism is the only reason the
-        proxy produces a librarian. Pinned here so refining it cannot quietly demote them.
-        Asserted through is_librarian, because that property is what a screen now turns on."""
+    def test_the_librarian_proxy_creates_a_librarian(self):
+        """The insert assigns the declared role, and that mechanism is the only reason the proxy
+        produces a librarian. Pinned through ``is_librarian``, because that is what a screen turns
+        on."""
         assert Librarian.objects.create_user(
             "splinter@example.com", self.PASSWORD, first_name="Splinter", last_name="Yoshi"
         ).is_librarian
 
     def test_a_superuser_is_a_librarian(self):
-        """Whoever can sign in to the admin runs the catalog, so the two identities
-        should not disagree. save() hands every new row its base_role, which is exactly
-        the rule that would demote this one back to member."""
+        """Whoever can reach the admin runs the catalog, so the two identities cannot disagree.
+        The insert hands every new row its declared role, which is the rule that would demote this
+        one."""
         chief = User.objects.create_superuser(
             "shredder@example.com", self.PASSWORD, first_name="Oroku", last_name="Saki"
         )
@@ -182,9 +171,9 @@ class EmailIdentityTests(TestCase):
             with self.subTest(name=label), self.assertRaises(ValueError):
                 User.objects.create_user("casey@example.com", **names)
 
-    def test_an_invited_member_can_await_a_password(self):
-        """create_user(email) with no password is what an invitation will produce. An
-        unusable password means nobody can sign in to a row nobody has claimed yet."""
+    def test_a_member_with_no_password_cannot_sign_in(self):
+        """An unclaimed row has no password, and an unusable password means nobody can sign in
+        to it."""
         assert (
             User.objects.create_user(
                 "leatherhead@example.com", first_name="Leatherhead", last_name="Hamato"
@@ -198,7 +187,7 @@ class EmailIdentityTests(TestCase):
         so this checks the fields rather than hasattr()."""
         assert "username" not in {f.name for f in User._meta.get_fields()}
 
-    def test_two_casings_of_one_address_are_one_member(self):
+    def test_two_casings_of_one_email_address_are_one_member(self):
         """The failure prevented here is a person quietly becoming two members, each
         with its own borrowing history, because Postgres compares strings exactly."""
         member = User.objects.create_user(
@@ -210,9 +199,9 @@ class EmailIdentityTests(TestCase):
                 "leonardo@example.com", password=self.PASSWORD, first_name="Leonardo", last_name="Hamato"
             )
 
-    def test_the_importer_can_get_or_create_across_casings(self):
-        """get_or_create is the importer's idiom and it filters before it inserts, so
-        lookups need normalising too -- normalising writes alone would insert a twin."""
+    def test_a_lookup_by_email_matches_either_casing(self):
+        """A lookup filters before it inserts, so normalising writes alone would let a twin
+        through."""
         User.objects.create_user(
             "leonardo@example.com", password=self.PASSWORD, first_name="Leonardo", last_name="Hamato"
         )
@@ -222,8 +211,8 @@ class EmailIdentityTests(TestCase):
         assert User.objects.count() == 1
 
     def test_a_member_signs_in_with_their_email_in_any_casing(self):
-        """Typing one's own address with a capital letter has to work, because there is
-        no other way in and no password reset yet to recover from it."""
+        """Typing one's own address with a capital letter has to work: the email address is the
+        only thing a member types to get in."""
         User.objects.create_user(
             "michelangelo@example.com", password=self.PASSWORD, first_name="Michelangelo", last_name="Hamato"
         )
@@ -233,11 +222,8 @@ class EmailIdentityTests(TestCase):
 
 
 class LibrarianQueryTests(TestCase):
-    """The proxy's manager filters.
-
-    Deleting the filter leaves every other test green: the proxy tests assert base_role
-    and create_user's role, both of which hold whether or not the queryset restricts
-    anything.
+    """The proxy's manager filters, and no other test would notice if it stopped. The rest assert
+    a role on a row, which holds whether or not the queryset restricts anything.
     """
 
     PASSWORD = "sunny-bicycle"
@@ -250,17 +236,16 @@ class LibrarianQueryTests(TestCase):
             "michelangelo@example.com", password=self.PASSWORD, first_name="Michelangelo", last_name="Hamato"
         )
         assert list(Librarian.objects.all()) == [librarian]
-        # The negative control: the member is in the table and simply not returned, so a
-        # setup that failed to create them could not pass this either.
+        # The negative control: the member is in the table and not returned, so a setup that
+        # failed to create them could not pass this either.
         assert member in User.objects.all()
 
 
 class InviteTests(TestCase):
     """An invitation is a claim on an address with a clock on it.
 
-    The token is exercised through its own API rather than through a URL, because what has
-    to be true is that nobody can invent, reuse, or extend one. The page the link opens
-    arrives with the completion screen.
+    The token is exercised through its own API rather than through a URL, because what has to be
+    true is that nobody can invent, reuse, or extend one.
     """
 
     @classmethod
@@ -338,11 +323,10 @@ class InviteTests(TestCase):
     def test_invitations_are_listed_newest_first(self):
         older = self.invite("donatello@example.com")
         newest = self.invite("raphael@example.com")
-        # auto_now_add leaves the two differing only by microseconds, so a tie is possible
-        # and the assertion would depend on how fast the machine is. Pushing the later row
-        # forward with update() also moves its current version to the end of the heap, so a
-        # scan with no ORDER BY hands them back the wrong way round and this fails rather
-        # than agreeing with storage order by luck.
+        # auto_now_add leaves the two differing only by microseconds, so the order would depend on
+        # how fast the machine is. Pushing the later row forward with update() also moves its
+        # version to the end of the heap, so a scan with no ORDER BY hands them back the wrong way
+        # round rather than agreeing with storage order by luck.
         Invite.objects.filter(pk=newest.pk).update(created_at=timezone.now() + timedelta(days=1))
         assert list(Invite.objects.all()) == [newest, older]
 
@@ -354,16 +338,15 @@ class InviteTests(TestCase):
         invite.refresh_from_db()
         assert invite.created_by is None
 
-    def test_an_invitation_remembers_its_address_in_one_casing(self):
+    def test_an_invitation_remembers_its_email_address_in_one_casing(self):
         invite = self.invite("Michelangelo@Example.COM")
         assert invite.email == "michelangelo@example.com", "the object must agree with the row"
         invite.refresh_from_db()
         assert invite.email == "michelangelo@example.com"
 
-    def test_the_queryset_says_what_is_usable_says(self):
-        """live() and lapsed() are the same rule as is_usable, written for a queryset so the
-        admin's filter can ask it. Two spellings of one policy is the drift this pins: change
-        one and a row shows up on the wrong side of the filter while its own is_usable still
+    def test_the_queryset_agrees_with_the_invitation(self):
+        """The queryset form of the same rule, and two spellings of one policy is the drift this
+        pins: change one and a row sits on the wrong side of the filter while its own answer still
         says something else.
         """
         live = self.invite("michelangelo@example.com")
