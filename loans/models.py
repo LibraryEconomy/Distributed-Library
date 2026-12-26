@@ -2,7 +2,7 @@
 
 from django.conf import settings
 from django.core import signing
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 
 from .managers import LoansManager
@@ -86,6 +86,31 @@ class Loan(models.Model):
     def can_be_answered(self):
         """Whether the holder's link still opens a decision that means something."""
         return self.answer_refusal() is None
+
+    def can_be_confirmed_by(self, user):
+        """Whether this member may say the item changed hands.
+
+        The member who received the item may say so while the window still covers today. A librarian
+        may say so at any time.
+        """
+        if not user.is_authenticated or self.status != self.Statuses.ACCEPTED or self.exchanged:
+            return False
+        if user.is_librarian:
+            return True
+        return self.to_member_id == user.pk and self.start_date <= timezone.localdate() <= self.end_date
+
+    def confirm_handoff(self):
+        """Record that the item has changed hands.
+
+        The holder's yes is two people agreeing. This is the object moving, so the item's holder
+        moves with it.
+        """
+        with transaction.atomic():
+            self.exchanged = True
+            self.save(update_fields=["exchanged"])
+            self.item.current_holder = self.to_member
+            self.item.last_exchanged = timezone.now()
+            self.item.save(update_fields=["current_holder", "last_exchanged"])
 
     def can_be_completed_by(self, user):
         """Whether this member may say the hold is over: whoever the item came to, or any librarian,

@@ -17,6 +17,14 @@ class LoansManager(models.Manager):
             **kwargs,
         )
 
+    def awaiting_handoff(self, **kwargs):
+        """Holds that an item holder said yes to, whose handoff nobody has recorded yet.
+
+        This list is where a librarian finds the row to fix for when a window has passed,
+        but an exchange hasn't been recorded yet, so that an item isn't left without a correct holder.
+        """
+        return self.filter(status=self.model.Statuses.ACCEPTED, exchanged=False, **kwargs)
+
     def agreed(self, **kwargs):
         """Holds somebody said yes to whose window has not passed.
 

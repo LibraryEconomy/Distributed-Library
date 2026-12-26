@@ -201,3 +201,95 @@ class AnswerLinkTests(TestCase):
         assert loan.answer_refusal() == (
             "The dates asked for on DeWalt cordless drill have passed, so this request is closed."
         )
+
+
+class HandoffTests(TestCase):
+    """This write records that an item has changed hands."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.lender = User.objects.create(first_name="April", last_name="O'Neil", email="april@example.com")
+        cls.borrower = User.objects.create(first_name="Casey", last_name="Jones", email="casey@example.com")
+        cls.outsider = User.objects.create(first_name="Miwa", last_name="Fujii", email="miwa@example.com")
+        cls.librarian = User.objects.create(
+            first_name="Splinter", last_name="Yoshi", email="splinter@example.com", role=User.Roles.LIBRARIAN
+        )
+        item_type = ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
+        cls.item = Item.objects.create(name="DeWalt cordless drill", item_type=item_type, current_holder=cls.lender)
+
+    def hold(self, **overrides):
+        """An accepted hold whose window covers today is the state a handoff is confirmed in."""
+        today = timezone.localdate()
+        data = {
+            "item": self.item,
+            "from_member": self.lender,
+            "to_member": self.borrower,
+            "start_date": today - timedelta(days=1),
+            "end_date": today + timedelta(days=2),
+            "status": Loan.Statuses.ACCEPTED,
+        }
+        data.update(overrides)
+        return Loan.objects.create(**data)
+
+    def test_confirming_names_the_member_the_item_reached(self):
+        """The catalog does not know about an exchange until someone records it."""
+        hold = self.hold()
+        hold.confirm_handoff()
+
+        hold.refresh_from_db()
+        item = Item.objects.get(pk=self.item.pk)
+        assert hold.exchanged is True
+        assert item.current_holder == self.borrower
+        assert item.last_exchanged is not None
+
+    def test_a_confirmed_handoff_is_not_offered_again(self):
+        """A handoff is recorded once. After the first confirmation nobody is offered the button
+        again."""
+        hold = self.hold()
+        hold.confirm_handoff()
+        assert not hold.can_be_confirmed_by(self.borrower)
+
+    def test_a_recorded_handoff_leaves_the_awaiting_list(self):
+        """A row whose move is on the record is off the list of handoffs still waiting to be recorded."""
+        hold = self.hold()
+        hold.confirm_handoff()
+        assert list(Loan.objects.awaiting_handoff(item=self.item)) == []
+
+    def test_an_ask_nobody_answered_cannot_be_confirmed(self):
+        """Nobody agreed to anything, so nothing is allowed to move."""
+        assert not self.hold(status=Loan.Statuses.REQUEST).can_be_confirmed_by(self.borrower)
+
+    def test_the_member_the_item_came_to_is_the_one_who_confirms(self):
+        """Whoever received the item is the one who knows it arrived."""
+        hold = self.hold()
+        assert hold.can_be_confirmed_by(self.borrower)
+        assert not hold.can_be_confirmed_by(self.lender)
+        assert not hold.can_be_confirmed_by(self.outsider)
+
+    def test_a_librarian_may_confirm_for_either_of_them(self):
+        """A librarian stands in for the neighbor who never opens the app."""
+        assert self.hold().can_be_confirmed_by(self.librarian)
+
+    def test_the_member_cannot_confirm_after_their_window_has_passed(self):
+        """Their word counts while the window covers today. Months later anyone could have asked for
+        the item, so it takes a librarian to say what really happened."""
+        today = timezone.localdate()
+        hold = self.hold(start_date=today - timedelta(days=9), end_date=today - timedelta(days=7))
+        assert not hold.can_be_confirmed_by(self.borrower)
+
+    def test_a_librarian_may_confirm_after_the_window_has_passed(self):
+        """A real exchange nobody recorded is a hole in the record, so a librarian
+        may fill it in whenever they learn the truth."""
+        today = timezone.localdate()
+        hold = self.hold(start_date=today - timedelta(days=9), end_date=today - timedelta(days=7))
+        assert hold.can_be_confirmed_by(self.librarian)
+
+    def test_a_hold_nobody_confirmed_can_still_be_closed(self):
+        """Closing a hold does not require confirming the handoff first. A member who never records
+        the meeting can still end the hold."""
+        hold = self.hold()
+        hold.complete()
+
+        hold.refresh_from_db()
+        assert hold.status == Loan.Statuses.COMPLETE
+        assert hold.exchanged is False

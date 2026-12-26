@@ -1,4 +1,5 @@
-"""Pages for asking to borrow something, for the holder answering, and for saying a hold is over."""
+"""Pages for asking to borrow something, for the holder answering, for confirming the item
+arrived, and for saying a hold is over."""
 
 import logging
 from smtplib import SMTPException, SMTPRecipientsRefused
@@ -156,10 +157,31 @@ class LoanDeclineView(LoanAnswerView):
         return f"You said no to lending {loan.item.name}."
 
 
+class LoanConfirmView(LoginRequiredMixin, View):
+    """Say the handoff happened.
+
+    No confirmation page: the member lands back where they came from with a message that says what
+    moved and to whom.
+    """
+
+    def post(self, request, pk):
+        hold = get_object_or_404(Loan, pk=pk)
+        if not hold.can_be_confirmed_by(request.user):
+            raise PermissionDenied
+        hold.confirm_handoff()
+        if hold.to_member_id == request.user.pk:
+            messages.success(
+                request, f"You said {hold.item.name} reached you, and the catalog names you as holding it."
+            )
+        else:
+            messages.success(request, f"Recorded that {hold.item.name} reached {hold.to_member.get_full_name()}.")
+        return redirect(hold.item.get_absolute_url())
+
+
 class LoanCompleteView(LoginRequiredMixin, View):
     """Say a hold is over.
 
-    No confirmation page: the member lands back where they came from with a message that says what
+    The member lands back where they came from with a message that says what
     happened.
     """
 

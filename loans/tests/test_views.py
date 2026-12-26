@@ -221,7 +221,7 @@ class LoanCreateTests(TestCase):
 
 
 class LoanAcceptTests(TestCase):
-    """The link the holder answers, from the page inward.
+    """The link the holder answers.
 
     Nobody signs in to use it, so the token is the whole authorization and these tests ask what a
     stranger with a guessed link can do, and what a mail scanner that follows links can do.
@@ -546,6 +546,150 @@ class LoanDeclineTests(TestCase):
         body = self.client.get(self.link(loan)).content.decode()
 
         assert 'name="csrfmiddlewaretoken"' in body
+
+
+class LoanConfirmTests(TestCase):
+    """Saying the handoff happened, from the item page inward.
+
+    This button is the only thing that moves the catalog's answer to who has the thing now, so these
+    ask what each pair of eyes is offered and what each is allowed to post.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.lender = User.objects.create(first_name="April", last_name="O'Neil", email="april@example.com")
+        cls.borrower = User.objects.create(first_name="Casey", last_name="Jones", email="casey@example.com")
+        cls.outsider = User.objects.create(first_name="Miwa", last_name="Fujii", email="miwa@example.com")
+        cls.librarian = User.objects.create(
+            first_name="Splinter", last_name="Yoshi", email="splinter@example.com", role=User.Roles.LIBRARIAN
+        )
+        cls.drill_type = ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
+        cls.item = Item.objects.create(
+            name="DeWalt cordless drill", item_type=cls.drill_type, current_holder=cls.lender
+        )
+
+    def hold(self, **overrides):
+        """An accepted hold whose window covers today: April lent it and Casey has it."""
+        today = timezone.localdate()
+        data = {
+            "item": self.item,
+            "from_member": self.lender,
+            "to_member": self.borrower,
+            "start_date": today - timedelta(days=1),
+            "end_date": today + timedelta(days=2),
+            "status": Loan.Statuses.ACCEPTED,
+        }
+        data.update(overrides)
+        return Loan.objects.create(**data)
+
+    def page(self, user=None):
+        """The item page as this member sees it. No user means nobody signed in."""
+        self.client.force_login(user) if user is not None else self.client.logout()
+        return self.client.get(self.item.get_absolute_url())
+
+    def posted(self, user, hold, follow=False):
+        self.client.force_login(user)
+        return self.client.post(reverse("loans:handoff", args=[hold.pk]), {}, follow=follow)
+
+    def row(self, hold):
+        """The row and the item, which are where a handoff is recorded."""
+        return Loan.objects.get(pk=hold.pk), Item.objects.get(pk=self.item.pk)
+
+    def test_the_member_the_item_came_to_is_offered_the_button(self):
+        """The reason the button exists is for the borrower to confirm they received the item."""
+        hold = self.hold()
+        response = self.page(self.borrower)
+
+        assert [h.pk for h in response.context["confirmable_holds"]] == [hold.pk]
+        assert "We met, and I have it" in response.content.decode()
+
+    def test_the_member_who_lent_it_is_offered_no_button(self):
+        """The lender said their half of the exchange already, and a stranger knows nothing about it."""
+        self.hold()
+        for user in (self.lender, self.outsider):
+            with self.subTest(member=user.first_name):
+                response = self.page(user)
+                assert list(response.context["confirmable_holds"]) == []
+                assert "We met, and I have it" not in response.content.decode()
+
+    def test_confirming_records_the_move_and_says_so(self):
+        """One POST writes who has the item and when it moved, and the member is told what the
+        catalog now says."""
+        hold = self.hold()
+        response = self.posted(self.borrower, hold, follow=True)
+
+        row, item = self.row(hold)
+        assert row.exchanged is True
+        assert item.current_holder == self.borrower
+        assert item.last_exchanged is not None
+        said = [str(m) for m in response.context["messages"]]
+        assert "You said DeWalt cordless drill reached you, and the catalog names you as holding it." in said
+
+    def test_a_librarians_confirm_names_the_member_who_received_it(self):
+        """A librarian recording the move does not claim the borrower said it. The catalog names the
+        borrower as the holder and the message says who it reached."""
+        hold = self.hold()
+        response = self.posted(self.librarian, hold, follow=True)
+
+        _, item = self.row(hold)
+        assert item.current_holder == self.borrower
+        said = [str(m) for m in response.context["messages"]]
+        assert "Recorded that DeWalt cordless drill reached Casey Jones." in said
+
+    def test_a_librarian_is_offered_the_button_after_the_window_has_passed(self):
+        """The row that needs fixing has to be on the page for the one person who can fix it."""
+        today = timezone.localdate()
+        hold = self.hold(start_date=today - timedelta(days=9), end_date=today - timedelta(days=7))
+        response = self.page(self.librarian)
+
+        assert [h.pk for h in response.context["confirmable_holds"]] == [hold.pk]
+        assert "Record the handoff" in response.content.decode()
+
+    def test_the_member_who_lent_it_cannot_confirm_by_post(self):
+        """Not showing the lender the button is not the protection. Posting the URL directly has to
+        be refused."""
+        hold = self.hold()
+        assert self.posted(self.lender, hold).status_code == 403
+
+        row, item = self.row(hold)
+        assert row.exchanged is False
+        assert item.current_holder == self.lender
+
+    def test_an_anonymous_post_records_nothing(self):
+        """A handoff is recorded by a named member, so a click from nobody is turned away to sign in."""
+        hold = self.hold()
+        self.client.logout()
+        assert self.client.post(reverse("loans:handoff", args=[hold.pk]), {}).status_code == 302
+
+        row, item = self.row(hold)
+        assert row.exchanged is False
+        assert item.current_holder == self.lender
+
+    def test_a_second_click_leaves_the_first_record_alone(self):
+        """The first word sets when the item moved, and a later click leaves that record alone."""
+        hold = self.hold()
+        self.posted(self.borrower, hold)
+        _, item = self.row(hold)
+        first = item.last_exchanged
+
+        assert self.posted(self.borrower, hold).status_code == 403
+        _, item = self.row(hold)
+        assert item.last_exchanged == first
+
+    def test_the_next_ask_goes_to_the_member_who_received_the_item(self):
+        """The catalog names whoever the last handoff reached, so the next member's email goes to
+        them rather than to the member who lent it first."""
+        hold = self.hold()
+        self.posted(self.borrower, hold)
+        today = timezone.localdate()
+        self.client.force_login(self.outsider)
+        self.client.post(
+            reverse("loans:create", args=[self.item.pk]),
+            {"start_date": today, "end_date": today + timedelta(days=2)},
+        )
+
+        assert Loan.objects.order_by("pk").last().from_member == self.borrower
+        assert mail.outbox[-1].to == [self.borrower.email]
 
 
 class LoanCompleteTests(TestCase):

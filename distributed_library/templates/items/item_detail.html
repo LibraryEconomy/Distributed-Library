@@ -34,6 +34,20 @@
       </li>
     {% endfor %}
   {% endif %}
+  {% if confirmable_holds %}
+    <p>Say the handoff happened to update the catalog so that it has the correct item holder:</p>
+    <ul>
+      {% for hold in confirmable_holds %}
+        <li>
+          {{ hold.to_member.get_full_name }}: {{ hold.start_date }} til {{ hold.end_date }}
+          <form method="post" action="{% url 'loans:handoff' hold.pk %}">
+            {% csrf_token %}
+            <button type="submit">{% if user.is_librarian %}Record the handoff{% else %}We met, and I have it{% endif %}</button>
+          </form>
+        </li>
+      {% endfor %}
+    </ul>
+  {% endif %}
   {% if closable_holds %}
     <p>Say a hold is over and the catalog shows the item available again:</p>
     <ul>
