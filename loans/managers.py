@@ -17,6 +17,10 @@ class LoansManager(models.Manager):
             **kwargs,
         )
 
+    def unanswered(self, **kwargs):
+        """Asks that the holder has not answered yet, the oldest window first."""
+        return self.filter(status=self.model.Statuses.REQUEST, **kwargs).order_by("start_date", "pk")
+
     def awaiting_handoff(self, **kwargs):
         """Holds that an item holder said yes to, whose handoff nobody has recorded yet.
 

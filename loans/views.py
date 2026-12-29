@@ -15,6 +15,7 @@ from django.views import View
 from django.views.generic import CreateView, ListView
 
 from items.models import Item
+from users.mixins import LibrarianRequiredMixin
 
 from .forms import DeclineForm, RequestForm
 from .mail import send_ask
@@ -33,6 +34,16 @@ class MyHeldItemsView(LoginRequiredMixin, ListView):
 
     def get_queryset(self):
         return Item.objects.filter(current_holder=self.request.user).select_related("item_type")
+
+
+class LoanQueueView(LibrarianRequiredMixin, ListView):
+    """The asks nobody has answered, oldest window first, which is the list a meeting works down."""
+
+    model = Loan
+    template_name = "loans/loan_queue.html"
+
+    def get_queryset(self):
+        return Loan.objects.unanswered().select_related("item", "from_member", "to_member")
 
 
 class LoanCreateView(LoginRequiredMixin, CreateView):

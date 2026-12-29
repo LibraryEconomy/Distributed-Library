@@ -1,0 +1,18 @@
+{% extends "base_generic.html" %}
+
+{% block content %}
+  <h1>Request queue</h1>
+  {% if loan_list %}
+    <p>Asks nobody has answered, oldest window first:</p>
+    <ul>
+      {% for ask in loan_list %}
+        <li>
+          <a href="{{ ask.item.get_absolute_url }}">{{ ask.item.name }}</a>:
+          {{ ask.to_member.get_full_name }} asked {{ ask.from_member.get_full_name }} for it.
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p>Nothing is waiting on an answer.</p>
+  {% endif %}
+{% endblock %}

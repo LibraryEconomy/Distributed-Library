@@ -925,3 +925,70 @@ class MyHeldItemsTests(TestCase):
         self.mine.retired = True
         self.mine.save(update_fields=["retired"])
         assert "DeWalt cordless drill" in self.body(self.keeper)
+
+
+class LoanQueueTests(TestCase):
+    """The librarian's list of asks nobody has answered."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.lender = User.objects.create(first_name="April", last_name="O'Neil", email="april@example.com")
+        cls.requester = User.objects.create(first_name="Casey", last_name="Jones", email="casey@example.com")
+        cls.member = User.objects.create(first_name="Miwa", last_name="Fujii", email="miwa@example.com")
+        cls.librarian = User.objects.create(
+            first_name="Splinter", last_name="Yoshi", email="splinter@example.com", role=User.Roles.LIBRARIAN
+        )
+        item_type = ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
+        cls.items = {}
+        for pk, name in {
+            "old": "DeWalt cordless drill",
+            "new": "Milwaukee level",
+            "answered": "Bosch rotation laser",
+            "declined": "Stanley staple gun",
+            "done": "Ryobi impact driver",
+        }.items():
+            cls.items[pk] = Item.objects.create(name=name, item_type=item_type, current_holder=cls.lender)
+
+        def ask(which, start, end, status=Loan.Statuses.REQUEST):
+            return Loan.objects.create(
+                item=cls.items[which],
+                from_member=cls.lender,
+                to_member=cls.requester,
+                start_date=start,
+                end_date=end,
+                status=status,
+            )
+
+        ask("old", date(2026, 12, 5), date(2026, 12, 7))
+        ask("new", date(2026, 12, 20), date(2026, 12, 22))
+        ask("answered", date(2026, 12, 10), date(2026, 12, 12), Loan.Statuses.ACCEPTED)
+        ask("declined", date(2026, 12, 11), date(2026, 12, 13), Loan.Statuses.DECLINED)
+        ask("done", date(2026, 12, 1), date(2026, 12, 3), Loan.Statuses.COMPLETE)
+
+    def body(self, user):
+        self.client.force_login(user)
+        return self.client.get(reverse("loans:queue")).content.decode()
+
+    def test_a_librarian_sees_who_asked_whom_for_what(self):
+        page = self.body(self.librarian)
+        assert "DeWalt cordless drill" in page
+        assert "Casey Jones" in page
+        assert "April" in page
+
+    def test_answered_rows_are_not_in_the_queue(self):
+        page = self.body(self.librarian)
+        for name in ("Bosch rotation laser", "Stanley staple gun", "Ryobi impact driver"):
+            assert name not in page
+
+    def test_the_oldest_window_comes_first(self):
+        page = self.body(self.librarian)
+        assert page.index("DeWalt cordless drill") < page.index("Milwaukee level")
+
+    def test_a_signed_in_member_is_refused(self):
+        self.client.force_login(self.member)
+        assert self.client.get(reverse("loans:queue")).status_code == 403
+
+    def test_a_stranger_is_sent_to_sign_in(self):
+        response = self.client.get(reverse("loans:queue"))
+        assert response.status_code == 302
+        assert "/accounts/login/" in response.headers["Location"]
