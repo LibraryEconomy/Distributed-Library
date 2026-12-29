@@ -869,3 +869,59 @@ class LoanCompleteTests(TestCase):
         assert self.row(second).status == Loan.Statuses.COMPLETE
         assert self.row(first).status == Loan.Statuses.ACCEPTED
         assert list(self.item.loans.holding_today()) == [first]
+
+
+class MyHeldItemsTests(TestCase):
+    """The member's own custody page: what the catalog names them as holding."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.keeper = User.objects.create(first_name="April", last_name="O'Neil", email="april@example.com")
+        cls.other = User.objects.create(first_name="Casey", last_name="Jones", email="casey@example.com")
+        cls.librarian = User.objects.create(
+            first_name="Splinter", last_name="Yoshi", email="splinter@example.com", role=User.Roles.LIBRARIAN
+        )
+        cls.drill_type = ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
+        cls.mine = Item.objects.create(
+            name="DeWalt cordless drill", item_type=cls.drill_type, current_holder=cls.keeper
+        )
+        cls.theirs = Item.objects.create(name="Milwaukee level", item_type=cls.drill_type, current_holder=cls.other)
+        cls.library_held = Item.objects.create(
+            name="Bosch rotation laser", item_type=cls.drill_type, current_holder=cls.librarian
+        )
+
+    def body(self, user=None):
+        """The page as this member sees it. No user means nobody signed in."""
+        if user is not None:
+            self.client.force_login(user)
+        else:
+            self.client.logout()
+        return self.client.get(reverse("loans:held")).content.decode()
+
+    def test_the_page_lists_only_the_items_that_name_you(self):
+        page = self.body(self.keeper)
+        assert "DeWalt cordless drill" in page
+        assert "Milwaukee level" not in page
+
+    def test_a_librarian_gets_their_own_list(self):
+        page = self.body(self.librarian)
+        assert "Bosch rotation laser" in page
+        assert "DeWalt cordless drill" not in page
+
+    def test_the_page_wants_a_member(self):
+        response = self.client.get(reverse("loans:held"))
+        assert response.status_code == 302
+        assert "/accounts/login/" in response.headers["Location"]
+
+    def test_a_recorded_arrival_says_when(self):
+        self.mine.last_exchanged = timezone.now()
+        self.mine.save(update_fields=["last_exchanged"])
+        assert "with you since" in self.body(self.keeper)
+
+    def test_an_unrecorded_arrival_admits_it(self):
+        assert "no record of when it reached you" in self.body(self.keeper)
+
+    def test_a_retired_item_still_shows_where_it_sits(self):
+        self.mine.retired = True
+        self.mine.save(update_fields=["retired"])
+        assert "DeWalt cordless drill" in self.body(self.keeper)

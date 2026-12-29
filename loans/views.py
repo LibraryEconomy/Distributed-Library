@@ -12,7 +12,7 @@ from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views import View
-from django.views.generic import CreateView
+from django.views.generic import CreateView, ListView
 
 from items.models import Item
 
@@ -21,6 +21,18 @@ from .mail import send_ask
 from .models import Loan
 
 logger = logging.getLogger(__name__)
+
+
+class MyHeldItemsView(LoginRequiredMixin, ListView):
+    """The items the catalog names this member as holding.
+
+    The answer to "do I still have the drill" without walking the catalog."""
+
+    model = Item
+    template_name = "loans/my_held_items.html"
+
+    def get_queryset(self):
+        return Item.objects.filter(current_holder=self.request.user).select_related("item_type")
 
 
 class LoanCreateView(LoginRequiredMixin, CreateView):

@@ -1,0 +1,26 @@
+{% extends "base_generic.html" %}
+{% load humanize %}
+
+{% block content %}
+  <h1>What I'm holding</h1>
+  {% if item_list %}
+    <p>The catalog says you are holding:</p>
+    <ul>
+      {% for item in item_list %}
+        <li>
+          <a href="{{ item.get_absolute_url }}">{{ item.name }}</a>
+          {% if item.last_exchanged %}
+            (with you since {{ item.last_exchanged|naturaltime }})
+          {% else %}
+            (the catalog has no record of when it reached you)
+          {% endif %}
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p>
+      Nothing, as far as the catalog knows.
+      <a href="{% url 'items:inventory' %}">See what the library has</a>.
+    </p>
+  {% endif %}
+{% endblock %}
