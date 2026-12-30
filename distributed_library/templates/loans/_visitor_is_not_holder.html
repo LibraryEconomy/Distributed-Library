@@ -1,0 +1,7 @@
+{% if visitor_is_not_holder %}
+  <p>
+    You are signed in as {{ visitor.get_full_name }}. This link asks
+    <strong>{{ loan.from_member.get_full_name }}</strong> for an answer. The library will record
+    this click as {{ loan.from_member.first_name }}'s.
+  </p>
+{% endif %}

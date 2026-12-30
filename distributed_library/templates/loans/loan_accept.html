@@ -8,6 +8,8 @@
     <strong>{{ loan.item.name }}</strong> from {{ loan.start_date }} til {{ loan.end_date }}.
   </p>
 
+  {% include "loans/_visitor_is_not_holder.html" %}
+
   {% if refusal %}
     <p>{{ refusal }}</p>
   {% else %}

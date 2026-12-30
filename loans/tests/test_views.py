@@ -992,3 +992,85 @@ class LoanQueueTests(TestCase):
         response = self.client.get(reverse("loans:queue"))
         assert response.status_code == 302
         assert "/accounts/login/" in response.headers["Location"]
+
+
+class AnswererMismatchTests(TestCase):
+    """The answer pages say when the signed-in visitor is not the member the link is addressed to.
+
+    The link authenticates by token, so a partner or family member may legitimately answer the
+    holder's mail. Nothing here blocks that. What these tests pin is that the page and the
+    message both name the member the answer is recorded for."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.holder = User.objects.create(first_name="Donatello", last_name="Hamato", email="don@example.com")
+        cls.requester = User.objects.create(first_name="Casey", last_name="Jones", email="casey@example.com")
+        cls.visitor = User.objects.create(first_name="Miwa", last_name="Fujii", email="miwa@example.com")
+        cls.drill_type = ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
+        cls.item = Item.objects.create(
+            name="DeWalt cordless drill", item_type=cls.drill_type, current_holder=cls.holder
+        )
+
+    def ask(self):
+        today = timezone.localdate()
+        return Loan.objects.create(
+            item=self.item,
+            from_member=self.holder,
+            to_member=self.requester,
+            start_date=today - timedelta(days=1),
+            end_date=today + timedelta(days=2),
+        )
+
+    def page(self, user, url):
+        if user is not None:
+            self.client.force_login(user)
+        else:
+            self.client.logout()
+        return self.client.get(url).content.decode()
+
+    def messages(self):
+        response = self.client.get(reverse("items:detail", args=[self.item.pk]))
+        return [str(m) for m in response.context["messages"]]
+
+    def test_a_signed_in_stranger_is_told_who_the_answer_is_recorded_for(self):
+        loan = self.ask()
+        page = self.page(self.visitor, reverse("loans:accept", args=[loan.answer_token()]))
+        assert "signed in as Miwa Fujii" in page
+        assert "Donatello Hamato" in page
+
+    def test_the_holder_is_never_told_they_are_not_the_holder(self):
+        loan = self.ask()
+        assert "signed in as" not in self.page(self.holder, reverse("loans:accept", args=[loan.answer_token()]))
+
+    def test_an_answerer_with_no_account_sees_the_plain_page(self):
+        loan = self.ask()
+        assert "signed in as" not in self.page(None, reverse("loans:accept", args=[loan.answer_token()]))
+
+    def test_the_decline_page_carries_the_same_line(self):
+        loan = self.ask()
+        page = self.page(self.visitor, reverse("loans:decline", args=[loan.answer_token()]))
+        assert "signed in as Miwa Fujii" in page
+
+    def test_a_stranger_s_yes_is_recorded_as_the_holder_s(self):
+        loan = self.ask()
+        self.client.force_login(self.visitor)
+        self.client.post(reverse("loans:accept", args=[loan.answer_token()]), {})
+
+        assert Loan.objects.get(pk=loan.pk).status == Loan.Statuses.ACCEPTED
+        assert "Recorded Donatello Hamato's yes to lending DeWalt cordless drill." in self.messages()
+
+    def test_the_holder_s_own_yes_still_says_you(self):
+        loan = self.ask()
+        self.client.force_login(self.holder)
+        self.client.post(reverse("loans:accept", args=[loan.answer_token()]), {})
+
+        assert Loan.objects.get(pk=loan.pk).status == Loan.Statuses.ACCEPTED
+        assert "You said yes to lending DeWalt cordless drill." in self.messages()
+
+    def test_a_stranger_s_no_is_recorded_as_the_holder_s(self):
+        loan = self.ask()
+        self.client.force_login(self.visitor)
+        self.client.post(reverse("loans:decline", args=[loan.answer_token()]), {})
+
+        assert Loan.objects.get(pk=loan.pk).status == Loan.Statuses.DECLINED
+        assert "Recorded Donatello Hamato's no to lending DeWalt cordless drill." in self.messages()

@@ -110,21 +110,36 @@ class LoanAnswerView(View):
     forged field cannot make the yes page record a no. No account is needed: the signed token is the
     whole of the holder's proof."""
 
-    # Set by each mounting: the state a POST writes, and the box it offers when there is one.
+    # Set by each mounting: the state a POST writes, the box it offers when there is one, and the
+    # answer it records, yes or no.
     status = None
     form_class = None
+    answer = None
 
     def get(self, request, *args, **kwargs):
         loan = loan_or_404(self.kwargs["token"])
         form = self.form_class() if self.form_class is not None else None
-        return render(request, self.template_name, {"loan": loan, "refusal": loan.answer_refusal(), "form": form})
+        return render(request, self.template_name, self.answer_context(loan, form, loan.answer_refusal()))
+
+    def answer_context(self, loan, form, refusal):
+        """The box the page is drawn from. The link is addressed to one member by token, not by
+        session, so the page has to say when the signed-in visitor is not that member."""
+        user = self.request.user
+        return {
+            "loan": loan,
+            "form": form,
+            "refusal": refusal,
+            "visitor": user if user.is_authenticated else None,
+            "visitor_is_not_holder": user.is_authenticated and user.pk != loan.from_member_id,
+        }
 
     def post(self, request, *args, **kwargs):
         loan = loan_or_404(self.kwargs["token"])
+        visitor_is_not_holder = request.user.is_authenticated and request.user.pk != loan.from_member_id
         form = self.form_class(request.POST) if self.form_class is not None else None
         if form is not None and not form.is_valid():
             # A rejection hands back the words the member typed.
-            return render(request, self.template_name, {"loan": loan, "refusal": None, "form": form})
+            return render(request, self.template_name, self.answer_context(loan, form, None))
 
         with transaction.atomic():
             # Lock the row before deciding, so two tabs on one link cannot both record an answer.
@@ -136,7 +151,7 @@ class LoanAnswerView(View):
                 self.record_answer(locked, form)
 
         if refusal is None:
-            messages.success(self.request, self.confirmation(loan))
+            messages.success(self.request, self.confirmation(loan, visitor_is_not_holder))
         else:
             messages.info(self.request, f"Nothing changed. {refusal}")
         return redirect(loan.item.get_absolute_url())
@@ -145,9 +160,12 @@ class LoanAnswerView(View):
         """Write this mounting's answer. The row is locked and answerable by the time this is called."""
         raise NotImplementedError
 
-    def confirmation(self, loan):
-        """What the holder is told after the click."""
-        raise NotImplementedError
+    def confirmation(self, loan, visitor_is_not_holder):
+        """What the clicker is told after the click. When the visitor is not the holder, the message
+        names the member the answer is recorded for."""
+        if visitor_is_not_holder:
+            return f"Recorded {loan.from_member.get_full_name()}'s {self.answer} to lending {loan.item.name}."
+        return f"You said {self.answer} to lending {loan.item.name}."
 
 
 class LoanAcceptView(LoanAnswerView):
@@ -155,13 +173,11 @@ class LoanAcceptView(LoanAnswerView):
 
     template_name = "loans/loan_accept.html"
     status = Loan.Statuses.ACCEPTED
+    answer = "yes"
 
     def record_answer(self, locked, form):
         locked.status = self.status
         locked.save(update_fields=["status"])
-
-    def confirmation(self, loan):
-        return f"You said yes to lending {loan.item.name}."
 
 
 class LoanDeclineView(LoanAnswerView):
@@ -170,14 +186,12 @@ class LoanDeclineView(LoanAnswerView):
     template_name = "loans/loan_decline.html"
     status = Loan.Statuses.DECLINED
     form_class = DeclineForm
+    answer = "no"
 
     def record_answer(self, locked, form):
         locked.status = self.status
         locked.decline_reason = form.cleaned_data["decline_reason"]
         locked.save(update_fields=["status", "decline_reason"])
-
-    def confirmation(self, loan):
-        return f"You said no to lending {loan.item.name}."
 
 
 class LoanConfirmView(LoginRequiredMixin, View):
