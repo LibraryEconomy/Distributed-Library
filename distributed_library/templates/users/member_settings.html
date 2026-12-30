@@ -1,0 +1,17 @@
+{% extends "base_generic.html" %}
+
+{% block content %}
+  <h1>Your details</h1>
+
+  <p>Librarians use these to reach you about a request. Tell a librarian to change your name
+    or your email address.</p>
+
+  <form method="post">
+    {% csrf_token %}
+    <label for="{{ form.phone_number.id_for_label }}">{{ form.phone_number.label }}</label>
+    <div>{{ form.phone_number }}</div>
+    <label for="{{ form.home_address.id_for_label }}">{{ form.home_address.label }}</label>
+    <div>{{ form.home_address }}</div>
+    <input type="submit" value="Save">
+  </form>
+{% endblock %}

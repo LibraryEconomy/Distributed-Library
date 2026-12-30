@@ -1,18 +1,20 @@
 """Views for the people who use the app.
 
 One direction sends an invitation, which only a librarian may do. The other takes an invited
-stranger through becoming a member, which is how they get an account.
+stranger through becoming a member, which is how they get an account. A third lets a signed-in
+member edit their own contact details.
 """
 
 from django.contrib import messages
 from django.contrib.auth import login as auth_login
+from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import transaction
 from django.http import Http404
 from django.urls import reverse_lazy
 from django.utils import timezone
-from django.views.generic.edit import FormView
+from django.views.generic.edit import FormView, UpdateView
 
-from .forms import InviteCompletionForm, InviteForm
+from .forms import InviteCompletionForm, InviteForm, MemberSettingsForm
 from .mail import send_invitation
 from .mixins import LibrarianRequiredMixin
 from .models import Invite
@@ -82,4 +84,19 @@ class InviteCompleteView(FormView):
         # person is signed in rather than asked to type the password they just set.
         auth_login(self.request, member, backend="django.contrib.auth.backends.ModelBackend")
         messages.success(self.request, f"Welcome to the Distributed Library, {member.first_name}.")
+        return super().form_valid(form)
+
+
+class MemberSettingsView(LoginRequiredMixin, UpdateView):
+    """Where a member edits their own phone number and home address."""
+
+    form_class = MemberSettingsForm
+    template_name = "users/member_settings.html"
+    success_url = reverse_lazy("users:settings")
+
+    def get_object(self, queryset=None):
+        return self.request.user
+
+    def form_valid(self, form):
+        messages.success(self.request, "Saved your contact details.")
         return super().form_valid(form)

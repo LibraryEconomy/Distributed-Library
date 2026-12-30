@@ -329,3 +329,65 @@ class InviteSendTests(TestCase):
         invite = Invite.objects.create_for(self.ADDRESS, created_by=inviter)
         message = send_invitation(invite)
         assert "April O'Neil invited you to join" in message.body
+
+
+class MemberSettingsTests(TestCase):
+    """A member editing their own phone number and home address, and nothing else."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.member = User.objects.create(
+            first_name="Casey",
+            last_name="Jones",
+            email="casey@example.com",
+            phone_number="212-555-0100",
+            home_address="42 East 7th Street",
+        )
+        cls.other = User.objects.create(first_name="Miwa", last_name="Fujii", email="miwa@example.com")
+
+    def row(self):
+        return User.objects.get(pk=self.member.pk)
+
+    def test_the_page_writes_both_contact_columns(self):
+        self.client.force_login(self.member)
+        self.client.post(reverse("users:settings"), {"phone_number": "917-555-0142", "home_address": "9 Broom Street"})
+
+        row = self.row()
+        assert row.phone_number == "917-555-0142"
+        assert row.home_address == "9 Broom Street"
+
+    def test_the_page_refuses_to_change_the_email_address(self):
+        self.client.force_login(self.member)
+        self.client.post(reverse("users:settings"), {"phone_number": "917-555-0142", "email": "miwa@example.com"})
+
+        assert self.row().email == "casey@example.com"
+
+    def test_the_page_refuses_to_change_the_names(self):
+        self.client.force_login(self.member)
+        self.client.post(reverse("users:settings"), {"first_name": "Donatello", "last_name": "Hamato"})
+
+        row = self.row()
+        assert row.first_name == "Casey"
+        assert row.last_name == "Jones"
+
+    def test_the_form_offers_the_two_contact_fields_and_nothing_else(self):
+        self.client.force_login(self.member)
+        body = self.client.get(reverse("users:settings")).content.decode()
+
+        assert 'name="phone_number"' in body
+        assert 'name="home_address"' in body
+        for hidden in ('name="email"', 'name="first_name"', 'name="last_name"'):
+            assert hidden not in body
+
+    def test_a_stranger_is_sent_to_sign_in(self):
+        response = self.client.get(reverse("users:settings"))
+
+        assert response.status_code == 302
+        assert "/accounts/login/" in response.headers["Location"]
+
+    def test_saving_says_so(self):
+        self.client.force_login(self.member)
+        self.client.post(reverse("users:settings"), {"phone_number": "917-555-0142"})
+        response = self.client.get(reverse("users:settings"))
+
+        assert "Saved your contact details." in [str(m) for m in response.context["messages"]]

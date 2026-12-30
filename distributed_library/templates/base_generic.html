@@ -25,6 +25,7 @@
       {% if user.is_authenticated %}
         Hi {{ user.get_full_name|default:user.email }}!
         <a href="{% url 'loans:held' %}">What I'm holding</a>
+        <a href="{% url 'users:settings' %}">Settings</a>
         {% if user.is_librarian %}
           <a href="{% url 'users:invite-send' %}">Invite someone</a>
           <a href="{% url 'loans:queue' %}">Request queue</a>

@@ -22,6 +22,18 @@ class MemberCreationForm(BaseUserCreationForm):
         fields = ("email", "first_name", "last_name")
 
 
+class MemberSettingsForm(forms.ModelForm):
+    """The two contact columns a member owns: how to reach them, and where they live.
+
+    The name and the email address belong to the library, not to the member: the name is what
+    the catalog and the answer pages call them, and the email is how they sign in. Changing
+    those is a conversation with a librarian."""
+
+    class Meta:
+        model = User
+        fields = ("phone_number", "home_address")
+
+
 class MemberChangeForm(UserChangeForm):
     """The admin's form for editing a member.
 
