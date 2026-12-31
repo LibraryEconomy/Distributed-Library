@@ -14,6 +14,12 @@
         <option value="{{ member.email }}">{{ member.get_full_name }}</option>
       {% endfor %}
     </datalist>
+    <!-- Two types can share a name, so each option's label is the category that tells them apart. -->
+    <datalist id="type-names">
+      {% for type in item_types %}
+        <option value="{{ type.name }}">{{ type.get_category_display }}</option>
+      {% endfor %}
+    </datalist>
     <button type="submit">Save the item</button>
   </form>
 {% endblock %}

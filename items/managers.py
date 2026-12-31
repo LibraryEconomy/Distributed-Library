@@ -32,3 +32,19 @@ class ItemManager(models.Manager):
         return self.select_related("item_type").prefetch_related(
             Prefetch("loans", queryset=Loan.objects.holding_today(), to_attr="holds_today")
         )
+
+
+class ItemTypeManager(models.Manager):
+    """Vocabulary queries for the names the library gives its items."""
+
+    def find_or_create(self, name, category):
+        """The row for this name in this category, made if the library has not named it before.
+        ``created`` says which happened.
+
+        The match ignores case so a second librarian typing "tape measure" gets the "Tape Measure"
+        row rather than a second type for one tool.
+        """
+        item_type = self.filter(name__iexact=name, category=category).first()
+        if item_type is not None:
+            return item_type, False
+        return self.get_or_create(name=name, category=category)

@@ -474,7 +474,8 @@ class ItemCreateTests(TestCase):
             "name": "Cordless drill",
             "description": "Two batteries and a charger.",
             "notes": "Travels with the digital level.",
-            "item_type": self.type.pk,
+            "type_name": "Drill",
+            "type_category": "tool",
             "in_circulation": "on",
         }
         data.update(overrides)
@@ -506,7 +507,8 @@ class ItemCreateTests(TestCase):
             "name",
             "description",
             "notes",
-            "item_type",
+            "type_name",
+            "type_category",
             "current_holder",
             "no_holder",
             "bottomliner",
@@ -517,6 +519,47 @@ class ItemCreateTests(TestCase):
         }
         assert order.index("no_holder") == order.index("current_holder") + 1
         assert order.index("no_bottomliner") == order.index("bottomliner") + 1
+
+    def test_naming_a_new_kind_of_item_adds_it_to_the_vocabulary(self):
+        # Guards against: the add page still takes only types the admin or the sheet made.
+        self.client.force_login(self.librarian)
+        self.post(type_name="Wheelchair", type_category="medi")
+        item = Item.objects.get(name="Cordless drill")
+        assert item.item_type.name == "Wheelchair"
+        assert item.item_type.category == ItemType.Categories.MEDICAL
+
+    def test_a_name_in_another_case_reuses_the_type(self):
+        # Guards against: the match became exact, so a lowercase typing adds a second type for one tool.
+        self.client.force_login(self.librarian)
+        self.post(type_name="drill", type_category="tool")
+        assert Item.objects.get(name="Cordless drill").item_type_id == self.type.pk
+        assert ItemType.objects.count() == 1
+
+    def test_the_same_name_under_another_category_is_another_type(self):
+        # Guards against: the match ignores category, so a kitchen Drill borrows the tool row.
+        self.client.force_login(self.librarian)
+        self.post(type_name="Drill", type_category="kchn")
+        item = Item.objects.get(name="Cordless drill")
+        assert item.item_type.category == ItemType.Categories.KITCHEN
+        assert ItemType.objects.count() == 2
+
+    def test_an_item_without_a_type_is_refused(self):
+        # Guards against: the pair became optional and a type-less item enters the catalog.
+        self.client.force_login(self.librarian)
+        response = self.post(type_name="", type_category="")
+        assert response.status_code == 200
+        assert Item.objects.count() == 0
+        assert ItemType.objects.count() == 1
+        assert response.context["form"]["type_name"].errors
+        assert response.context["form"]["type_category"].errors
+
+    def test_the_type_box_offers_the_vocabulary(self):
+        # Guards against: the box stopped suggesting and near-miss spellings mint new types.
+        ItemType.objects.create(name="Stand mixer", category=ItemType.Categories.KITCHEN)
+        self.client.force_login(self.librarian)
+        body = self.client.get(reverse("items:create")).content.decode()
+        assert 'list="type-names"' in body
+        assert "Stand mixer" in body
 
     def test_a_librarian_names_who_arrived_with_it(self):
         """A thing entering the collection usually already has somebody holding it.
@@ -607,7 +650,8 @@ class ItemUpdateTests(TestCase):
             "name": "Cordless drill",
             "description": "Two batteries and a charger.",
             "notes": "Travels with the digital level.",
-            "item_type": self.type.pk,
+            "type_name": "Drill",
+            "type_category": "tool",
             "in_circulation": "on",
         }
         data.update(overrides)
@@ -624,6 +668,30 @@ class ItemUpdateTests(TestCase):
         assert self.item.name == "DeWalt cordless drill"
         assert self.item.notes == "Travels with the digital level."
         assert self.item.current_holder_id == self.holder.pk
+
+    def test_the_page_opens_with_the_item_own_type(self):
+        # Guards against: the boxes open empty, so a save demands the type be named again.
+        self.client.force_login(self.librarian)
+        form = self.client.get(reverse("items:update", args=[self.item.pk])).context["form"]
+        assert form["type_name"].value() == "Drill"
+        assert form["type_category"].value() == "tool"
+
+    def test_renaming_moves_the_item_to_a_type_the_library_lacks(self):
+        # Guards against: the edit page edits everything except the kind of thing the item is.
+        self.client.force_login(self.librarian)
+        self.post(type_name="Steamer", type_category="kchn")
+        self.item.refresh_from_db()
+        assert self.item.item_type.name == "Steamer"
+        assert self.item.item_type.category == ItemType.Categories.KITCHEN
+        assert ItemType.objects.count() == 2
+
+    def test_an_untouched_type_is_not_made_twice(self):
+        # Guards against: the resolution creates instead of selects, so re-saving forks the vocabulary.
+        self.client.force_login(self.librarian)
+        self.post(name="DeWalt cordless drill")
+        self.item.refresh_from_db()
+        assert self.item.item_type_id == self.type.pk
+        assert ItemType.objects.count() == 1
 
     def test_an_empty_box_clears_nobody(self):
         """The realistic submit is a browser posting an empty field, and an empty address is exactly

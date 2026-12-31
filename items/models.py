@@ -7,7 +7,7 @@ from django.db import models
 from django.urls import reverse
 from django.utils.formats import date_format
 
-from .managers import ItemManager
+from .managers import ItemManager, ItemTypeManager
 
 
 class ItemType(models.Model):
@@ -33,6 +33,8 @@ class ItemType(models.Model):
 
     name = models.CharField(max_length=200, blank=False)
     category = models.CharField(max_length=4, choices=Categories.choices, blank=False)
+
+    objects = ItemTypeManager()
 
     class Meta:
         ordering = ("name", "category")

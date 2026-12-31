@@ -5,7 +5,7 @@ from django.views.generic import CreateView, DetailView, ListView, UpdateView
 from users.mixins import LibrarianRequiredMixin
 
 from .forms import ItemForm
-from .models import Item
+from .models import Item, ItemType
 
 
 class ItemListView(ListView):
@@ -49,7 +49,16 @@ class ItemDetailView(DetailView):
         return context
 
 
-class ItemCreateView(LibrarianRequiredMixin, CreateView):
+class TypeNamesMixin:
+    """Puts the whole vocabulary on the page so the type box can suggest a name that already exists."""
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["item_types"] = ItemType.objects.all()
+        return context
+
+
+class ItemCreateView(TypeNamesMixin, LibrarianRequiredMixin, CreateView):
     """The page that puts a thing into the catalog, including who it arrived with.
 
     Naming a holder seeds a value rather than recording an exchange."""
@@ -59,7 +68,7 @@ class ItemCreateView(LibrarianRequiredMixin, CreateView):
     heading = "Add an item"
 
 
-class ItemUpdateView(LibrarianRequiredMixin, UpdateView):
+class ItemUpdateView(TypeNamesMixin, LibrarianRequiredMixin, UpdateView):
     """Corrects the catalog copy, with the same form as creating so both pages mean the same thing
     by an empty box."""
 

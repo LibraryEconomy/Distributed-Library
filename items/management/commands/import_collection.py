@@ -113,12 +113,9 @@ def member_for(email, *, number, column):
 def item_type_for(name, category_label, *, number, report):
     """The vocabulary row for this pair, created if the meeting is naming a new kind of thing."""
     code = category_code(category_label, number=number)
-    name = name.strip()
-    item_type = ItemType.objects.filter(name__iexact=name, category=code).first()
-    if item_type is None:
-        item_type, created = ItemType.objects.get_or_create(name=name, category=code)
-        if created:
-            report.created_types.append(str(item_type))
+    item_type, created = ItemType.objects.find_or_create(name.strip(), code)
+    if created:
+        report.created_types.append(str(item_type))
     return item_type
 
 

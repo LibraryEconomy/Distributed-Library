@@ -4,7 +4,7 @@ from django import forms
 
 from users.models import User
 
-from .models import Item
+from .models import Item, ItemType
 
 # Each custody column, the flag that says nobody is named in it, and the phrase that flag states.
 CUSTODY_PAIRS = (
@@ -36,6 +36,18 @@ class ItemForm(forms.ModelForm):
         widget=forms.Textarea,
         required=False,
         help_text="Yours and the other librarians'. Members never see this.",
+    )
+    type_name = forms.CharField(
+        label="Type",
+        max_length=200,
+        widget=forms.TextInput(attrs={"list": "type-names"}),
+        help_text="What the thing is, like Drill. A name the library has not typed before becomes a new type.",
+    )
+    type_category = forms.ChoiceField(
+        label="Category",
+        choices=ItemType.Categories.choices,
+        help_text="Together with the name this picks the type: a Drill under tools and a Drill under kitchen "
+        "are two kinds of thing.",
     )
     current_holder = MemberByEmail(
         queryset=User.objects.order_by("first_name", "last_name"),
@@ -74,7 +86,8 @@ class ItemForm(forms.ModelForm):
             "name",
             "description",
             "notes",
-            "item_type",
+            "type_name",
+            "type_category",
             "current_holder",
             "no_holder",
             "bottomliner",
@@ -83,6 +96,12 @@ class ItemForm(forms.ModelForm):
             "needs_repair",
             "retired",
         )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk is not None:
+            self.fields["type_name"].initial = self.instance.item_type.name
+            self.fields["type_category"].initial = self.instance.item_type.category
 
     def clean(self):
         """What an empty custodian box means, which is the one thing the sheet cannot say.
@@ -103,3 +122,13 @@ class ItemForm(forms.ModelForm):
             else:
                 cleaned[column] = None
         return cleaned
+
+    def save(self, commit=True):
+        """The named pair becomes the item's type, made when the library has not named it before."""
+        item = super().save(commit=False)
+        item.item_type = ItemType.objects.find_or_create(
+            self.cleaned_data["type_name"], self.cleaned_data["type_category"]
+        )[0]
+        if commit:
+            item.save()
+        return item
