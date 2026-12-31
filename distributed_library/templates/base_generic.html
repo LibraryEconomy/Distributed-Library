@@ -29,6 +29,7 @@
         {% if user.is_librarian %}
           <a href="{% url 'users:invite-send' %}">Invite someone</a>
           <a href="{% url 'loans:queue' %}">Request queue</a>
+          <a href="{% url 'loans:active' %}">Active holds</a>
           <a href="{% url 'items:create' %}">Add an item</a>
         {% endif %}
         <form action="{% url 'logout' %}" method="post">

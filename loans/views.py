@@ -46,6 +46,16 @@ class LoanQueueView(LibrarianRequiredMixin, ListView):
         return Loan.objects.unanswered().select_related("item", "from_member", "to_member")
 
 
+class LoanActiveView(LibrarianRequiredMixin, ListView):
+    """The holds whose window covers today, due soonest first."""
+
+    model = Loan
+    template_name = "loans/loan_active.html"
+
+    def get_queryset(self):
+        return Loan.objects.holding_today().select_related("item", "to_member").order_by("end_date", "pk")
+
+
 class LoanCreateView(LoginRequiredMixin, CreateView):
     """The page where a member asks whoever holds an item for it."""
 

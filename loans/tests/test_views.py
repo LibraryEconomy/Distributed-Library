@@ -10,6 +10,7 @@ from django.core import mail
 from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone, translation
+from django.utils.formats import date_format
 
 from items.models import Item, ItemType
 from loans.models import Loan
@@ -990,6 +991,84 @@ class LoanQueueTests(TestCase):
 
     def test_a_stranger_is_sent_to_sign_in(self):
         response = self.client.get(reverse("loans:queue"))
+        assert response.status_code == 302
+        assert "/accounts/login/" in response.headers["Location"]
+
+
+class LoanActiveTests(TestCase):
+    """The librarian's list of what the library has out right now."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.lender = User.objects.create(first_name="April", last_name="O'Neil", email="april@example.com")
+        cls.borrower = User.objects.create(first_name="Casey", last_name="Jones", email="casey@example.com")
+        cls.member = User.objects.create(first_name="Miwa", last_name="Fujii", email="miwa@example.com")
+        cls.librarian = User.objects.create(
+            first_name="Splinter", last_name="Yoshi", email="splinter@example.com", role=User.Roles.LIBRARIAN
+        )
+        item_type = ItemType.objects.create(name="Drill", category=ItemType.Categories.TOOLS)
+        cls.items = {}
+        for key, name in {
+            "out": "Cordless drill",
+            "soonest": "Digital level",
+            "future": "Steam wand",
+            "expired": "Extension cord",
+            "asked": "Folding table",
+            "done": "Pressure washer",
+        }.items():
+            cls.items[key] = Item.objects.create(name=name, item_type=item_type, current_holder=cls.lender)
+
+        today = timezone.localdate()
+
+        def hold(which, start, end, status=Loan.Statuses.ACCEPTED):
+            return Loan.objects.create(
+                item=cls.items[which],
+                from_member=cls.lender,
+                to_member=cls.borrower,
+                start_date=start,
+                end_date=end,
+                status=status,
+            )
+
+        hold("out", today - timedelta(days=1), today + timedelta(days=2))
+        hold("soonest", today - timedelta(days=1), today)
+        hold("future", today + timedelta(days=1), today + timedelta(days=3))
+        hold("expired", today - timedelta(days=4), today - timedelta(days=2))
+        hold("asked", today - timedelta(days=1), today + timedelta(days=2), Loan.Statuses.REQUEST)
+        hold("done", today - timedelta(days=1), today + timedelta(days=2), Loan.Statuses.COMPLETE)
+
+    def body(self):
+        self.client.force_login(self.librarian)
+        return self.client.get(reverse("loans:active")).content.decode()
+
+    def test_a_librarian_sees_what_is_out_and_when_it_comes_back(self):
+        # Guards against: the page lists items without naming whose hold it is or when it ends.
+        page = self.body()
+        assert "Cordless drill" in page
+        assert "Casey Jones" in page
+        assert date_format(timezone.localdate() + timedelta(days=2)) in page
+
+    def test_only_holds_whose_window_covers_today_are_listed(self):
+        # Guards against: the page lists a window nobody has started, one that has passed, an ask
+        # nobody answered, or a hold somebody has already closed.
+        page = self.body()
+        for name in ("Steam wand", "Extension cord", "Folding table", "Pressure washer"):
+            assert name not in page
+
+    def test_the_soonest_return_comes_first(self):
+        # Guards against: the list keeps the model's ordering, so the meeting cannot see what is
+        # due first.
+        page = self.body()
+        assert page.index("Digital level") < page.index("Cordless drill")
+
+    def test_a_signed_in_member_is_refused(self):
+        # Guards against: the collection's holds read as one member's own page.
+        self.client.force_login(self.member)
+        assert self.client.get(reverse("loans:active")).status_code == 403
+
+    def test_a_stranger_is_sent_to_sign_in(self):
+        # Guards against: the page reads to the world without an account.
+        response = self.client.get(reverse("loans:active"))
         assert response.status_code == 302
         assert "/accounts/login/" in response.headers["Location"]
 

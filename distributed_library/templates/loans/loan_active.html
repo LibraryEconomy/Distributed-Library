@@ -1,0 +1,18 @@
+{% extends "base_generic.html" %}
+
+{% block content %}
+  <h1>Active holds</h1>
+  {% if loan_list %}
+    <p>Holds that are currently active today, coming back soonest first:</p>
+    <ul>
+      {% for hold in loan_list %}
+        <li>
+          <a href="{{ hold.item.get_absolute_url }}">{{ hold.item.name }}</a>:
+          {{ hold.to_member.get_full_name }} has it until {{ hold.end_date }}.
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p>Nothing is claimed right now.</p>
+  {% endif %}
+{% endblock %}
